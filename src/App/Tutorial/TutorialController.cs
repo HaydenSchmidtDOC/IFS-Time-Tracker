@@ -531,7 +531,7 @@ internal sealed class TutorialController
     {
         // AccentColor is a plain Color resource (not a Brush) kept specifically for cases like
         // this that need to build their own alpha-blended brush from it rather than paint with the
-        // accent at full opacity — see Dark.xaml/Light.xaml's own remarks on that key.
+        // accent at full opacity — AccentColor comes from ThemeService with the live accent.
         var c = (Color)Application.Current.FindResource("AccentColor");
         return new Border
         {

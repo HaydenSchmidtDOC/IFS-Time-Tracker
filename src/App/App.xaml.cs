@@ -32,6 +32,7 @@ public partial class App : Application
     private ILogger _logger = NullLogger.Instance;
     public IServiceProvider Services => _host!.Services;
     public UpdateService Updates { get; private set; } = null!;
+    public ThemeService Themes { get; private set; } = null!;
     public TimesheetEditor Editor { get; private set; } = null!;
     private IUiDispatcher _ui = null!;
 
@@ -109,18 +110,6 @@ public partial class App : Application
                                               // told us where to look
         }
 
-        // Needs Settings loaded first — ApplyTheme/ApplySystemAccent read ThemeMode/AccentMode
-        // to decide whether to honour the live OS setting at all or use a manual override.
-        ApplyTheme();
-        ApplySystemAccent();
-        // Windows raises this (via a dedicated message-only window SystemEvents owns) whenever
-        // theme/accent settings change in Settings > Personalization — General covers light/dark
-        // mode, Color covers the accent colour. Re-running the same two Apply* calls used at
-        // startup is enough to re-skin the whole app live: every themed colour in the app is a
-        // DynamicResource lookup (see ApplySystemAccent's remarks), and WPF's DynamicResource
-        // resolution already re-notifies every consumer on its own once the dictionaries backing
-        // it change — no per-window/per-control code needed here beyond that.
-        SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
         // Never let a settings combination leave the app with literally no visible surface —
         // no tray icon, no pill, and a hidden main window would be unrecoverable without killing
         // the process from Task Manager.
@@ -132,6 +121,13 @@ public partial class App : Application
         _logger = sp.GetRequiredService<ILogger<App>>();
         _logger.LogInformation("Starting {Version}", Assembly.GetExecutingAssembly().GetName().Version);
         _ui = sp.GetRequiredService<IUiDispatcher>();
+
+        Themes = sp.GetRequiredService<ThemeService>();
+        IsLightTheme = Themes.Apply(Resources);
+        Themes.FilesChanged += ApplyThemeAndAccent;
+        // Windows > Personalization changes (General = light/dark, Color = accent). Every themed
+        // colour is a DynamicResource lookup, so swapping the token dictionary re-skins everything.
+        SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
         Log = sp.GetRequiredService<CsvLog>();
         Tracker = sp.GetRequiredService<TrackerService>();
         Exporter = sp.GetRequiredService<IfsExporter>();
@@ -279,95 +275,6 @@ public partial class App : Application
     /// timesheet view) that need to match their native OS chrome to it.</summary>
     public bool IsLightTheme { get; private set; } = true;
 
-    // Tracks the dictionary each Apply* last inserted, so re-running them on a live theme/accent
-    // change replaces it in place instead of layering another copy on top every time.
-    private ResourceDictionary? _themeDict;
-    private ResourceDictionary? _accentDict;
-
-    /// <summary>Bundled custom themes that use a light base palette — every other name in
-    /// <see cref="Core.Settings.CustomThemeName"/> is dark. Custom themes don't share Light.xaml/
-    /// Dark.xaml's naming, so IsLightTheme (native chrome, e.g. DarkTitleBar) is looked up here
-    /// instead of inferred from the file name.</summary>
-    private static readonly HashSet<string> LightCustomThemes = new() { "Sunset" };
-
-    private void ApplyTheme()
-    {
-        string mode = Settings.ThemeMode;
-        bool light;
-        string themeFile;
-
-        if (mode == "Light" || mode == "Dark")
-        {
-            light = mode == "Light";
-            themeFile = mode;
-        }
-        else if (mode == "Custom")
-        {
-            themeFile = string.IsNullOrWhiteSpace(Settings.CustomThemeName) ? "Nightshade" : Settings.CustomThemeName;
-            light = LightCustomThemes.Contains(themeFile);
-        }
-        else // "System" (also the fallback for any unrecognised/future value)
-        {
-            light = true;
-            try
-            {
-                using var k = Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-                if (k?.GetValue("AppsUseLightTheme") is int v) light = v != 0;
-            }
-            catch { /* default light */ }
-            themeFile = light ? "Light" : "Dark";
-        }
-        IsLightTheme = light;
-
-        var dict = new ResourceDictionary
-        {
-            Source = new Uri($"Themes/{themeFile}.xaml", UriKind.Relative)
-        };
-        if (_themeDict is not null) Resources.MergedDictionaries.Remove(_themeDict);
-        Resources.MergedDictionaries.Insert(0, dict);
-        _themeDict = dict;
-    }
-
-    /// <summary>
-    /// Override the theme's static Accent/AccentInk with either the live Windows accent colour
-    /// or the user's own custom-picked one, per Settings.AccentMode. Skipped entirely (and any
-    /// previous override removed) when ThemeMode is "Custom" — those bundled themes carry their
-    /// own Accent/AccentInk baked into the theme dictionary itself, so no override should sit on
-    /// top of it. Every "blue highlight" in the app (save buttons, the selected-project border,
-    /// pill toggle hover) is a DynamicResource lookup on these two keys, so adding a dictionary on
-    /// top of the theme is enough to re-skin all of them at once.
-    /// </summary>
-    private void ApplySystemAccent()
-    {
-        if (Settings.ThemeMode == "Custom")
-        {
-            if (_accentDict is not null) { Resources.MergedDictionaries.Remove(_accentDict); _accentDict = null; }
-            return;
-        }
-
-        Color accent, ink;
-        if (Settings.AccentMode == "Custom")
-        {
-            accent = ColorUtil.Parse(Settings.CustomAccentColor);
-            ink = SystemAccent.ReadableInk(accent);
-        }
-        else
-        {
-            if (!SystemAccent.TryGetAccentColor(out accent)) return;
-            ink = SystemAccent.ReadableInk(accent);
-        }
-
-        var dict = new ResourceDictionary
-        {
-            { "Accent", new SolidColorBrush(accent) },
-            { "AccentInk", new SolidColorBrush(ink) },
-        };
-        if (_accentDict is not null) Resources.MergedDictionaries.Remove(_accentDict);
-        Resources.MergedDictionaries.Add(dict);
-        _accentDict = dict;
-    }
-
     /// <summary>Re-skins the whole app right now: reloads the theme dictionary and accent
     /// override per current Settings, and refreshes every open window's native title-bar chrome
     /// to match. Called both by the live OS-preference-changed handler below and by
@@ -375,8 +282,7 @@ public partial class App : Application
     /// same way every other setting in that window does.</summary>
     public void ApplyThemeAndAccent()
     {
-        ApplyTheme();
-        ApplySystemAccent();
+        IsLightTheme = Themes.Apply(Resources);
         foreach (Window w in Windows)
         {
             if (!w.IsLoaded) continue;
@@ -388,10 +294,8 @@ public partial class App : Application
 
     /// <summary>Re-skins the whole app the moment Windows' theme/accent colour actually changes,
     /// rather than only picking it up on the next launch. SystemEvents raises this off the UI
-    /// thread (its own message-only window), so the actual work is marshalled back via
-    /// Dispatcher. ApplyTheme/ApplySystemAccent internally no-op their OS-driven half whenever the
-    /// user has manually overridden it (ThemeMode/AccentMode != "System"), so it's safe to
-    /// unconditionally re-run them here regardless of which mode is currently active.</summary>
+    /// thread (its own message-only window), so the work is marshalled back. Safe in every mode:
+    /// ThemeService only reads the OS theme/accent when Settings say "System".</summary>
     private void OnSystemUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
         if (e.Category != UserPreferenceCategory.General && e.Category != UserPreferenceCategory.Color) return;

@@ -53,11 +53,11 @@
 
                     <StackPanel x:Name="CustomThemePanel">
                         <TextBlock Text="Custom theme" FontSize="12.5" Foreground="{DynamicResource TextDim}" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CustomThemeCombo" Style="{StaticResource Dropdown}" HorizontalAlignment="Left" MinWidth="160">
-                            <ComboBoxItem Content="Nightshade"/>
-                            <ComboBoxItem Content="Terminal"/>
-                            <ComboBoxItem Content="Sunset"/>
-                        </ComboBox>
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="CustomThemeCombo" Style="{StaticResource Dropdown}" MinWidth="160"/>
+                            <Button Content="Open themes folder" Style="{StaticResource Btn}" Margin="8,0,0,0"
+                                    Click="OpenThemesFolder_Click" ToolTip="Drop .json theme files here; see docs/themes.md"/>
+                        </StackPanel>
                     </StackPanel>
 
                     <Border Height="1" Background="{DynamicResource Border}" Margin="0,18"/>

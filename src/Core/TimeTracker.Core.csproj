@@ -8,4 +8,7 @@
     <AssemblyName>TimeTracker.Core</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Theming/Themes/*.json" LogicalName="Themes/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

@@ -5,7 +5,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- A theme dictionary (Light/Dark) is inserted at index 0 in code at startup. -->
+                <!-- ThemeService inserts the derived token dictionary at index 0 at startup. -->
                 <ResourceDictionary Source="Themes/Styles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

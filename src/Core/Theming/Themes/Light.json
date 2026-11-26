@@ -1,0 +1,18 @@
+{
+  "name": "Light",
+  "base": "light",
+  "seeds": {
+    "background": "#E7EAEE",
+    "surface": "#FFFFFF",
+    "text": "#191E26",
+    "accent": "#2D6B8F"
+  },
+  "overrides": {
+    "Surface2": "#F3F5F8",
+    "Surface3": "#EAEDF1",
+    "Border": "#D5DAE1",
+    "BorderStrong": "#C2C9D2",
+    "TextDim": "#586172",
+    "TextFaint": "#8791A0"
+  }
+}

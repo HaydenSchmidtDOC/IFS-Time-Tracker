@@ -1,0 +1,19 @@
+{
+  "name": "Terminal",
+  "base": "dark",
+  "seeds": {
+    "background": "#070B09",
+    "surface": "#0D1712",
+    "text": "#DFFFEA",
+    "accent": "#43E07A"
+  },
+  "overrides": {
+    "Surface2": "#12211A",
+    "Surface3": "#182C22",
+    "Border": "#1F3B2C",
+    "BorderStrong": "#2B5039",
+    "TextDim": "#8FC4A3",
+    "TextFaint": "#5C8A6E",
+    "Live": "#FF5C5C"
+  }
+}

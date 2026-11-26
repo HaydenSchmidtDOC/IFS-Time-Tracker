@@ -32,6 +32,7 @@ public static class AppHost
             return new AiSessionService(paths, () => settings, () => tracker.IsRunning ? tracker.Active : null);
         });
         s.AddSingleton<UpdateService>();
+        s.AddSingleton<ThemeService>();
         return b.Build();
     }
 }

@@ -1,0 +1,19 @@
+{
+  "name": "Sunset",
+  "base": "light",
+  "seeds": {
+    "background": "#FF9D5C",
+    "surface": "#FFF8EE",
+    "text": "#3A2418",
+    "accent": "#E8642A"
+  },
+  "overrides": {
+    "Surface2": "#FCE7CB",
+    "Surface3": "#F8D7AD",
+    "Border": "#EAB878",
+    "BorderStrong": "#D89A55",
+    "TextDim": "#8C5A32",
+    "TextFaint": "#B98354",
+    "Live": "#D14343"
+  }
+}

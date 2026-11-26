@@ -198,19 +198,40 @@ public partial class SettingsWindow : Window
             ApplyAppearanceChange(refreshVisibility: false); // dragging the hue never changes which panels show
         };
 
-        foreach (ComboBoxItem item in CustomThemeCombo.Items)
-        {
-            if (Equals(item.Content, s.CustomThemeName)) { CustomThemeCombo.SelectedItem = item; break; }
-        }
-        CustomThemeCombo.SelectedItem ??= CustomThemeCombo.Items[0];
+        FillThemeCombo();
         CustomThemeCombo.SelectionChanged += (_, _) =>
         {
-            if (CustomThemeCombo.SelectedItem is ComboBoxItem { Content: string name })
-                A.Settings.CustomThemeName = name;
+            if (_fillingThemes || CustomThemeCombo.SelectedItem is not ComboBoxItem { Content: string name }) return;
+            A.Settings.CustomThemeName = name;
             ApplyAppearanceChange();
         };
+        // New or deleted theme files show up while Settings is open.
+        A.Themes.FilesChanged += FillThemeCombo;
+        Closed += (_, _) => A.Themes.FilesChanged -= FillThemeCombo;
 
         RefreshAppearanceVisibility();
+    }
+
+    private bool _fillingThemes;
+
+    private void FillThemeCombo()
+    {
+        _fillingThemes = true;
+        CustomThemeCombo.Items.Clear();
+        foreach (var name in A.Themes.CustomThemeNames)
+        {
+            var item = new ComboBoxItem { Content = name };
+            CustomThemeCombo.Items.Add(item);
+            if (name.Equals(A.Settings.CustomThemeName, StringComparison.OrdinalIgnoreCase)) CustomThemeCombo.SelectedItem = item;
+        }
+        CustomThemeCombo.SelectedItem ??= CustomThemeCombo.Items[0];
+        _fillingThemes = false;
+    }
+
+    private void OpenThemesFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = A.Themes.ThemesFolder, UseShellExecute = true }); }
+        catch (Exception ex) { InfoPrompt.Show("Couldn't open folder", ex.Message); }
     }
 
     /// <summary>Persists the appearance setting just changed and re-skins the app right now.</summary>

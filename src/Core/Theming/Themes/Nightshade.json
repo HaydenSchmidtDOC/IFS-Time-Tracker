@@ -1,0 +1,19 @@
+{
+  "name": "Nightshade",
+  "base": "dark",
+  "seeds": {
+    "background": "#120D1B",
+    "surface": "#1E1730",
+    "text": "#F1E9FB",
+    "accent": "#C158DC"
+  },
+  "overrides": {
+    "Surface2": "#271E3D",
+    "Surface3": "#322847",
+    "Border": "#3B2E52",
+    "BorderStrong": "#4F3E6B",
+    "TextDim": "#B6A2D4",
+    "TextFaint": "#7C6A98",
+    "Live": "#FF5C7A"
+  }
+}
