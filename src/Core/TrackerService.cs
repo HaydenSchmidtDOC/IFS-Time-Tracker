@@ -330,18 +330,26 @@ public sealed class TrackerService
         _store.SaveState(_state);
     }
 
+    /// <summary>The running block as an unsaved <see cref="TimeBlock"/> (start → now), or null when
+    /// stopped. Not written to the CSV until it ends; views fold it in so totals grow live.</summary>
+    public TimeBlock? LiveBlock()
+    {
+        if (Active is not { } p || _state.BlockStartUtc is not DateTime startUtc) return null;
+        var start = startUtc.ToLocalTime();
+        var elapsed = CurrentElapsedSeconds;
+        return new TimeBlock
+        {
+            ProjectId = p.Id, ProjectCode = p.Code, Asn = p.Asn, ProjectName = p.Name,
+            StartLocal = start, EndLocal = start.AddSeconds(elapsed), DurationSeconds = elapsed,
+        };
+    }
+
     /// <summary>Today's tracked seconds per project code, including the live block.</summary>
     public Dictionary<string, long> TodaySecondsByProject()
     {
-        var now = _utcNow().ToLocalTime();
-        var totals = _log.SecondsByProjectOn(now);
-        if (IsRunning && Active is not null)
-        {
-            totals.TryGetValue(Active.Code, out var cur);
-            // Only the part of a live block that falls on today (it may have started before midnight).
-            var sinceMidnight = (long)(now - now.Date).TotalSeconds;
-            totals[Active.Code] = cur + Math.Min(CurrentElapsedSeconds, sinceMidnight);
-        }
-        return totals;
+        var today = _utcNow().ToLocalTime().Date;
+        var blocks = _log.ReadRange(today, today);
+        if (LiveBlock() is { } live) blocks.Add(live);
+        return Timesheet.Aggregator.Seconds(blocks, today, today, b => b.ProjectCode);
     }
 }

@@ -842,15 +842,9 @@ public partial class TimesheetWindow : Window
         // you've navigated away from the current week, so this must check rather than index
         // directly (byDay[today] threw KeyNotFoundException and crashed the app on any scroll
         // away from the current week while a project was actively tracking).
-        if (A.Tracker.IsRunning && A.Tracker.Active is { } active && A.Tracker.State.BlockStartUtc is DateTime startUtc
-            && byDay.TryGetValue(today, out var todayBlocks))
+        if (A.Tracker.LiveBlock() is { } live && byDay.TryGetValue(today, out var todayBlocks))
         {
-            liveBlock = new TimeBlock
-            {
-                ProjectId = active.Id, ProjectCode = active.Code, Asn = active.Asn, ProjectName = active.Name,
-                StartLocal = startUtc.ToLocalTime(), EndLocal = DateTime.Now,
-                DurationSeconds = A.Tracker.CurrentElapsedSeconds, Notes = "",
-            };
+            liveBlock = live;
             todayBlocks.Add(liveBlock);
             // Raw (unrounded) hours so the live segment grows smoothly every tick, rather than
             // in the 6-minute jumps DurationHours' 0.1h rounding would otherwise produce.
@@ -904,16 +898,11 @@ public partial class TimesheetWindow : Window
         // The still-running block isn't in the CSV yet — fold it in as a synthetic block, as the
         // Totals view does, so it grows live (and is the one block HoursOf measures unrounded).
         TimeBlock? liveBlock = null;
-        if (A.Tracker.IsRunning && A.Tracker.Active is { } active && A.Tracker.State.BlockStartUtc is DateTime startUtc
-            && byProject.TryGetValue(active.Id, out var activeList)
-            && startUtc.ToLocalTime().Date >= _monthStart && startUtc.ToLocalTime().Date <= monthEnd)
+        if (A.Tracker.LiveBlock() is { } live
+            && byProject.TryGetValue(live.ProjectId, out var activeList)
+            && live.StartLocal.Date >= _monthStart && live.StartLocal.Date <= monthEnd)
         {
-            liveBlock = new TimeBlock
-            {
-                ProjectId = active.Id, ProjectCode = active.Code, Asn = active.Asn, ProjectName = active.Name,
-                StartLocal = startUtc.ToLocalTime(), EndLocal = DateTime.Now,
-                DurationSeconds = A.Tracker.CurrentElapsedSeconds, Notes = "",
-            };
+            liveBlock = live;
             activeList.Add(liveBlock);
             shown.Add(liveBlock);
         }

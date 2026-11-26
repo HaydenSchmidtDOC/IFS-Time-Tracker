@@ -264,15 +264,7 @@ public sealed class CsvLog
 
     /// <summary>Sum tracked seconds per project code for a given local date (for "Today").</summary>
     public Dictionary<string, long> SecondsByProjectOn(DateTime localDate)
-    {
-        var totals = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var b in ReadRange(localDate, localDate))
-        {
-            totals.TryGetValue(b.ProjectCode, out var cur);
-            totals[b.ProjectCode] = cur + b.DurationSeconds;
-        }
-        return totals;
-    }
+        => Timesheet.Aggregator.Seconds(ReadRange(localDate, localDate), localDate, localDate, b => b.ProjectCode);
 
     /// <summary>True when a parsed CSV row identifies the same block as <paramref name="target"/>.</summary>
     private static bool RowMatches(List<string> f, TimeBlock target)
