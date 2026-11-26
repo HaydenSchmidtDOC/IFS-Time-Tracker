@@ -1,0 +1,34 @@
+name: CI
+
+# Build and test on every pull request and on pushes to the default branch.
+# No third-party actions (the repo only allows actions owned by its owner), so checkout is
+# plain git, same as release.yml. Read-only token.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN"))
+          git init .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags --depth 1 origin $env:GITHUB_SHA
+          git checkout --detach FETCH_HEAD
+
+      - name: Build
+        run: dotnet build TimeTracker.slnx -c Release
+
+      - name: Test
+        run: dotnet test TimeTracker.slnx -c Release --no-build
