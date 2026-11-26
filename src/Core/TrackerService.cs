@@ -348,8 +348,14 @@ public sealed class TrackerService
     public Dictionary<string, long> TodaySecondsByProject()
     {
         var today = _utcNow().ToLocalTime().Date;
-        var blocks = _log.ReadRange(today, today);
+        return Timesheet.Aggregator.Seconds(BlocksIn(today, today), today, today, b => b.ProjectCode);
+    }
+
+    /// <summary>Logged blocks (per-day slices) within [from, toInclusive], plus the live block.</summary>
+    public List<TimeBlock> BlocksIn(DateTime from, DateTime toInclusive)
+    {
+        var blocks = _log.ReadRange(from, toInclusive);
         if (LiveBlock() is { } live) blocks.Add(live);
-        return Timesheet.Aggregator.Seconds(blocks, today, today, b => b.ProjectCode);
+        return blocks;
     }
 }

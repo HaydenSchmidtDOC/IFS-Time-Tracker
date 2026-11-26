@@ -15,7 +15,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using TimeTracker.App.Interop;
-using TimeTracker.App.Tutorial;
+using TimeTracker.App.Shell;
 using TimeTracker.App.UI;
 using TimeTracker.Core;
 using WinForms = System.Windows.Forms;
@@ -56,7 +56,7 @@ public partial class App : Application
     private TrayFlyout? _flyout;
     private MouseWheelHook? _wheel;
 
-    private MainWindow _main = null!;
+    private AppWindow _main = null!;
     private PillWindow _pill = null!;
     private SwitcherWindow? _switcher;
     private SwitcherWindow? _aiPicker;
@@ -170,7 +170,7 @@ public partial class App : Application
 
         BuildTray();
 
-        _main = new MainWindow();
+        _main = new AppWindow();
         _pill = new PillWindow();
         if (Settings.PillVisible) _pill.Show();
         // Popup blur overlay created up front so the first popup doesn't pay for it.
@@ -205,19 +205,14 @@ public partial class App : Application
             _main.Show();
         }
 
-        // Exactly once per install (a fresh one has no settings.json at all, so this defaults to
-        // false — see OnboardingPromptShown's own remarks). Flipped true the moment the prompt is
-        // SHOWN, not once the tour finishes, so a crash mid-tour can never cause it to re-nag on
-        // the next launch. Force main on screen first regardless of StartMinimized — there'd
-        // otherwise be nothing for the first arrow to point at, and no visible window for the
-        // welcome popup itself to sit in front of.
+        // First run: show the app so a new user sees where things are.
+        // shortcut: no guided tour until Phase 6 rebuilds it for the new shell.
         bool firstRun = !Settings.OnboardingPromptShown;
         if (firstRun)
         {
             ShowMainWindow();
             Settings.OnboardingPromptShown = true;
             Store.SaveSettings(Settings);
-            if (WelcomePrompt.Ask()) StartTutorial();
         }
 
         ShowReleaseNotesIfUpdated(firstRun);
@@ -253,27 +248,6 @@ public partial class App : Application
         }
         catch { /* a notes popup must never stop the app starting */ }
     }
-
-    /// <summary>Runs the guided tour — the single entry point for both the first-run welcome
-    /// prompt above and the Settings window's own "Start tutorial" button.</summary>
-    public void StartTutorial() => new TutorialController().Start();
-
-    /// <summary>The persistent main window instance — internal accessor so TutorialController can
-    /// resolve its named elements (buttons, project list) as arrow targets without a public
-    /// Show/Hide-only surface getting in the way.</summary>
-    internal MainWindow MainWindowRef => _main;
-
-    /// <summary>Lazily creates (but does not show) the timesheet window — same "??=" OpenTimesheets
-    /// already uses below, exposed separately so TutorialController can resolve its named elements
-    /// (view toggle, settings button, chart host, ...) as arrow targets. Actually making it VISIBLE
-    /// is still only ever done through OpenTimesheets (see TutorialController.EnsureHostVisible),
-    /// so its open animation stays the one and only place that happens.</summary>
-    internal TimesheetWindow EnsureTimesheets() => _timesheets ??= new TimesheetWindow();
-
-    /// <summary>Whether the timesheet window (rather than the main window) is the one currently on
-    /// screen — lets TutorialController correctly reverse an open when stepping back to a
-    /// MainWindow step.</summary>
-    internal bool IsTimesheetsVisible => _timesheets is { IsVisible: true };
 
     // ---------------- theme ----------------
 
@@ -468,10 +442,15 @@ public partial class App : Application
         if (_askingNote) return;
         if (Tracker.IsRunning && Tracker.Active is { } ending && ending.Id != next?.Id)
         {
-            string note;
-            _askingNote = true;
-            try { note = await MaybeAskNoteAsync(ending); }
-            finally { _askingNote = false; }
+            // A note typed for an earlier block (ended by idle or collision) doesn't carry over.
+            string note = PendingNote;
+            _pendingNote = "";
+            if (note.Length == 0)
+            {
+                _askingNote = true;
+                try { note = await MaybeAskNoteAsync(ending); }
+                finally { _askingNote = false; }
+            }
             next = _nextAfterNote;
             // Ended some other way while the prompt was open (collision, idle discard): nothing to attach to.
             if (Tracker.Active?.Id != ending.Id) note = "";
@@ -480,6 +459,20 @@ public partial class App : Application
         }
         else if (next is null) Tracker.Stop();
         else Tracker.StartOrSwitch(next);
+    }
+
+    /// <summary>Note typed for the running block before it ends (Today's "Add note"); used
+    /// instead of the stop prompt.</summary>
+    // shortcut: kept in memory only, so a restart while tracking loses it; persist in TrackerState if that bites.
+    public string PendingNote => _pendingNoteFor == Tracker.State.BlockStartUtc ? _pendingNote : "";
+    private string _pendingNote = "";
+    private DateTime? _pendingNoteFor;
+
+    public async void AddNoteToLive()
+    {
+        if (Tracker.Active is not { } p || !Tracker.IsRunning) return;
+        var note = await NotePrompt.AskAsync(p);
+        if (note is not null && Tracker.Active?.Id == p.Id) { _pendingNote = note; _pendingNoteFor = Tracker.State.BlockStartUtc; StateChanged?.Invoke(); }
     }
 
     /// <summary>Resume the last project (pill Start toggle when stopped).</summary>
@@ -610,10 +603,6 @@ public partial class App : Application
     {
         _timesheets ??= new TimesheetWindow();
         if (_timesheets.IsVisible) { _timesheets.Activate(); return; }
-        // Settings is owned by _main and isn't modal, so it can still be open when this fires —
-        // left open, it'd be orphaned-looking (still on screen, owner hidden underneath the
-        // timesheet view) rather than actually closed alongside it.
-        _main.CloseSettingsIfOpen();
         _timesheets.AnimateOpenFrom(_main);
         _main.Hide();
     }
@@ -701,22 +690,15 @@ public partial class App : Application
         StateChanged?.Invoke();
     }
 
-    private AiUsageWindow? _aiUsage;
-
-    public void ShowAiUsage()
+    /// <summary>Bring the app window forward on a page (Today, Projects, Reports, Submit, AiUsage, Settings).</summary>
+    public void ShowPage(string key)
     {
-        if (_aiUsage is null)
-        {
-            _aiUsage = new AiUsageWindow();
-            _aiUsage.Closed += (_, _) => _aiUsage = null;
-            _aiUsage.Show();
-        }
-        else
-        {
-            if (_aiUsage.WindowState == WindowState.Minimized) _aiUsage.WindowState = WindowState.Normal;
-            _aiUsage.Activate();
-        }
+        _main.Navigate(key);
+        // CloseTimesheets reveals the app window itself once its animation ends.
+        if (_timesheets is { IsVisible: true }) CloseTimesheets(); else ShowMainWindow();
     }
+
+    public void ShowAiUsage() => ShowPage("AiUsage");
 
     /// <summary>Toggle milliseconds on the main window's timer and persist the preference.</summary>
     public void SetShowTimerMilliseconds(bool show)

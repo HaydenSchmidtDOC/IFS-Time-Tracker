@@ -1,6 +1,6 @@
 # 2. WPF-UI as the control and chrome library
 
-Status: accepted (Phase 0 spike, 2026-11-26)
+Status: superseded by ADR 0009 (Phase 4). Was accepted in the Phase 0 spike, 2026-11-26.
 
 ## Context
 About 16 windows each hand-roll borderless chrome, buttons and dialogs. We want standard Windows 11 look (Mica, navigation, dialogs, snackbars) without writing our own control set.

@@ -1,0 +1,73 @@
+<UserControl x:Class="TimeTracker.App.Shell.ReportsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,28,32,28" Focusable="False">
+        <StackPanel>
+            <TextBlock Text="Reports" Style="{StaticResource PageTitle}" Margin="0,0,0,16"/>
+
+            <!-- Filters: range, project; view tabs; table + export on the right -->
+            <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                <ContentControl x:Name="RangeHost" Focusable="False" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                <ComboBox x:Name="ProjectBox" Style="{StaticResource Dropdown}" MinWidth="150" VerticalAlignment="Center"
+                          SelectionChanged="Project_Changed" AutomationProperties.Name="Project filter"
+                          AutomationProperties.AutomationId="ReportsProject"/>
+            </DockPanel>
+            <StackPanel x:Name="CustomRow" Orientation="Horizontal" Margin="0,0,0,10" Visibility="Collapsed">
+                <TextBlock Text="From" FontSize="13" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="FromBox" Style="{StaticResource Input}" Width="110" AutomationProperties.Name="From date (yyyy-mm-dd)"/>
+                <TextBlock Text="to" FontSize="13" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="8,0,8,0"/>
+                <TextBox x:Name="ToBox" Style="{StaticResource Input}" Width="110" AutomationProperties.Name="To date (yyyy-mm-dd)"/>
+                <Button Content="Apply" Style="{StaticResource Btn}" Margin="8,0,16,0" Click="ApplyCustom_Click" IsDefault="False"/>
+                <WrapPanel x:Name="Presets" VerticalAlignment="Center"/>
+                <TextBlock x:Name="CustomError" FontSize="12.5" Foreground="{DynamicResource Live}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+            <DockPanel Margin="0,0,0,18">
+                <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource Border}"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton x:Name="TableToggle" Content="Table" Margin="0,0,8,0" Checked="View_Changed" Unchecked="View_Changed"
+                                  AutomationProperties.AutomationId="ReportsTable">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                <Setter Property="FontSize" Value="13"/>
+                                <Setter Property="Cursor" Value="Hand"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="b" CornerRadius="4" Padding="14,6" BorderThickness="1"
+                                                    Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource BorderStrong}">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/>
+                                                    <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <Button Content="Export…" Style="{StaticResource Btn}" Click="ExportCsv_Click" ToolTip="Save this range as CSV"
+                            AutomationProperties.AutomationId="ReportsExportCsv"/>
+                </StackPanel>
+                <RadioButton x:Name="TabDay" Content="By day" Style="{StaticResource TabItem}" GroupName="ReportsView" IsChecked="True"
+                             Checked="View_Changed" AutomationProperties.AutomationId="ReportsByDay"/>
+                <RadioButton x:Name="TabProject" Content="By project" Style="{StaticResource TabItem}" GroupName="ReportsView"
+                             Checked="View_Changed" AutomationProperties.AutomationId="ReportsByProject"/>
+            </DockPanel>
+
+            <TextBlock x:Name="RangeText" FontSize="12.5" Foreground="{DynamicResource TextDim}" Margin="0,0,0,10"/>
+            <UniformGrid x:Name="Kpis" Rows="1" Margin="-6,0,-6,18"/>
+            <StackPanel x:Name="Body"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

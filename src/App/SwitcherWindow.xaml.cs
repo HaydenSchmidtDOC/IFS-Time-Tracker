@@ -246,7 +246,7 @@ public partial class SwitcherWindow : Window
         _toScroll = ScrollFor(_sel);
         _fromPos = _pos;
         _fromScroll = _scroll;
-        if (!SystemParameters.ClientAreaAnimation)
+        if ((!SystemParameters.ClientAreaAnimation || App.Current.Settings.ReduceMotion))
         {
             _pos = _toPos;
             _scroll = _toScroll;

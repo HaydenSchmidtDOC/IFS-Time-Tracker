@@ -64,6 +64,7 @@ public sealed class ThemeService : IDisposable
         }
 
         var derived = ThemeDerivation.Derive(def, accent);
+        Warnings = derived.Warnings;
         // Once per theme, not on every accent-slider tick.
         if (_lastLogged != def.Name)
             foreach (var w in derived.Warnings) _log.LogInformation("Theme {Name}: {Warning}", def.Name, w);
@@ -84,6 +85,26 @@ public sealed class ThemeService : IDisposable
         _current = dict;
         return !derived.IsDark;
     }
+
+    /// <summary>Contrast fixes the active theme needed (empty when it passed as written).</summary>
+    public IReadOnlyList<string> Warnings { get; private set; } = [];
+
+    /// <summary>Tokens for a theme tile in Settings, without applying it. Light/Dark take the user's accent like <see cref="Apply"/>.</summary>
+    public IReadOnlyDictionary<string, Rgb> Preview(string name)
+    {
+        var all = AllThemes();
+        var def = all.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? all.First(t => t.Name == ThemeCatalog.Dark);
+        Rgb? accent = null;
+        if (name is ThemeCatalog.Light or ThemeCatalog.Dark)
+        {
+            if (_settings.AccentMode == "Custom") accent = ToRgb(ColorUtil.Parse(_settings.CustomAccentColor));
+            else if (SystemAccent.TryGetAccentColor(out var sys)) accent = ToRgb(sys);
+        }
+        return ThemeDerivation.Derive(def, accent).Tokens;
+    }
+
+    /// <summary>Whether Windows apps are set to light mode (the System tile's preview).</summary>
+    public static bool SystemIsLight => SystemUsesLight();
 
     private ThemeDefinition Resolve()
     {

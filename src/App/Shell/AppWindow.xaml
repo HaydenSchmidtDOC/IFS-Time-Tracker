@@ -1,0 +1,149 @@
+<Window x:Class="TimeTracker.App.Shell.AppWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="IFS Time Tracker" Width="1180" Height="760" MinWidth="760" MinHeight="480"
+        Icon="../Assets/time_tracker.ico" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource Bg}"
+        FontFamily="{StaticResource UiFont}" TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Nav item: 14 px text; selected = raised fill + 3 px accent bar on the left. -->
+        <Style x:Key="NavItem" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" CornerRadius="4" Background="Transparent" Padding="12,0,12,0" Height="38"
+                                BorderThickness="3,0,0,0" BorderBrush="Transparent">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface2}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="NavGear" TargetType="RadioButton" BasedOn="{StaticResource NavItem}">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="4,4,0,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" Width="40" Height="40" CornerRadius="6" Background="Transparent">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface2}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CaptionBtn" TargetType="Button">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Width="46" Height="40" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Frame" BorderBrush="{DynamicResource Border}" BorderThickness="1" Background="{DynamicResource Bg}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="208"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title bar (draggable via WindowChrome caption) -->
+            <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                <Border Width="14" Height="14" CornerRadius="3" Background="{DynamicResource Accent}" Margin="0,0,10,0"/>
+                <TextBlock Text="IFS Time Tracker" FontSize="12" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="&#xE921;" Click="Minimize_Click" Style="{StaticResource CaptionBtn}"
+                        WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Minimise"/>
+                <Button x:Name="MaxBtn" Content="&#xE922;" Click="Maximize_Click" Style="{StaticResource CaptionBtn}"
+                        WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Maximise"/>
+                <Button x:Name="CloseBtn" Content="&#xE8BB;" Click="Close_Click" Style="{StaticResource CaptionBtn}"
+                        WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Close to tray"/>
+            </StackPanel>
+
+            <!-- Nav: text items; Settings is a gear pinned at the bottom under a divider -->
+            <DockPanel Grid.Row="1" Margin="8">
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Border Height="1" Background="{DynamicResource Border}" Margin="8,0,8,0"/>
+                    <RadioButton x:Name="NavSettings" Tag="Settings" Style="{StaticResource NavGear}" GroupName="Nav"
+                                 Checked="Nav_Checked" ToolTip="Settings" AutomationProperties.Name="Settings"
+                                 AutomationProperties.AutomationId="NavSettings"/>
+                </StackPanel>
+                <StackPanel x:Name="NavList">
+                    <RadioButton Tag="Today" Content="Today" Style="{StaticResource NavItem}" GroupName="Nav"
+                                 Checked="Nav_Checked" AutomationProperties.AutomationId="NavToday"/>
+                    <RadioButton Tag="Timesheet" Content="Timesheet" Style="{StaticResource NavItem}" GroupName="Nav"
+                                 Checked="Nav_Checked" AutomationProperties.AutomationId="NavTimesheet"/>
+                    <RadioButton Tag="Reports" Content="Reports" Style="{StaticResource NavItem}" GroupName="Nav"
+                                 Checked="Nav_Checked" AutomationProperties.AutomationId="NavReports"/>
+                    <RadioButton Tag="Projects" Content="Projects" Style="{StaticResource NavItem}" GroupName="Nav"
+                                 Checked="Nav_Checked" AutomationProperties.AutomationId="NavProjects"/>
+                    <RadioButton x:Name="NavAi" Tag="AiUsage" Content="AI usage" Style="{StaticResource NavItem}" GroupName="Nav"
+                                 Checked="Nav_Checked" AutomationProperties.AutomationId="NavAiUsage"/>
+                    <RadioButton Tag="Submit" Content="Submit" Style="{StaticResource NavItem}" GroupName="Nav"
+                                 Checked="Nav_Checked" AutomationProperties.AutomationId="NavSubmit"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Page surface: raised panel with a rounded top-left corner -->
+            <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource Surface}"
+                    BorderBrush="{DynamicResource Border}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
+                <ContentControl x:Name="PageHost" Focusable="False"/>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

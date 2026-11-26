@@ -28,6 +28,7 @@
   <!-- Read at runtime by ReleaseNotes to show the "what's new" popup after an update. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" />
+    <EmbeddedResource Include="..\..\docs\themes.md" LogicalName="themes.md" />
   </ItemGroup>
 
   <!-- Also exposed as a WPF Resource (separate embedding path from ApplicationIcon above,

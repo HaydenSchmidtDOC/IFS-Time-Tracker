@@ -1,0 +1,93 @@
+<UserControl x:Class="TimeTracker.App.Shell.TodayPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,28,32,28" Focusable="False">
+        <StackPanel>
+            <!-- Hero: what am I doing, how far through the day -->
+            <Grid Margin="0,0,0,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="32"/>
+                    <ColumnDefinition Width="*" MaxWidth="380"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="DayLine" FontSize="13" Foreground="{DynamicResource TextDim}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Border x:Name="LiveSwatch" Width="12" Height="12" CornerRadius="3" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LiveCode" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LiveName" FontSize="16" Foreground="{DynamicResource TextDim}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TimerText" FontSize="56" FontWeight="SemiBold" Foreground="{DynamicResource Text}"
+                               FontFamily="{StaticResource UiFont}" Typography.NumeralAlignment="Tabular" Margin="0,2,0,0"
+                               AutomationProperties.AutomationId="TodayTimer"/>
+                    <TextBlock x:Name="NoteLine" FontSize="12.5" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"
+                               Visibility="Collapsed" Margin="0,0,0,4"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button x:Name="PrimaryBtn" Style="{StaticResource BtnAccent}" Padding="22,9" Margin="0,0,8,0"
+                                Click="Primary_Click" AutomationProperties.AutomationId="TodayPrimary"/>
+                        <Button x:Name="SwitchBtn" Content="Switch…" Style="{StaticResource Btn}" Padding="16,9" Margin="0,0,8,0"
+                                Click="Switch_Click" AutomationProperties.AutomationId="TodaySwitch"/>
+                        <Button x:Name="NoteBtn" Content="Add note" Style="{StaticResource Btn}" Padding="16,9"
+                                Click="Note_Click" AutomationProperties.AutomationId="TodayNote"/>
+                    </WrapPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                    <DockPanel>
+                        <TextBlock Text="Today" FontSize="13" Foreground="{DynamicResource TextDim}" VerticalAlignment="Bottom"/>
+                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                            <Run x:Name="TodayHours" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+                            <Run x:Name="TodayTarget" FontSize="13" Foreground="{DynamicResource TextDim}"/>
+                        </TextBlock>
+                    </DockPanel>
+                    <ContentControl x:Name="MeterHost" Margin="0,6,0,14" Focusable="False"/>
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel Margin="0,0,28,0">
+                            <TextBlock x:Name="WeekHours" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+                            <TextBlock Text="this week" FontSize="13" Foreground="{DynamicResource TextDim}"/>
+                        </StackPanel>
+                        <StackPanel x:Name="AiKpi">
+                            <TextBlock x:Name="AiToday" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+                            <TextBlock Text="AI today" FontSize="13" Foreground="{DynamicResource TextDim}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <!-- Day timeline -->
+            <StackPanel Margin="0,0,0,24" AutomationProperties.Name="Day timeline">
+                <Border CornerRadius="6" Background="{DynamicResource Bg}" Height="36">
+                    <Canvas x:Name="Timeline" ClipToBounds="False" SizeChanged="Timeline_SizeChanged"/>
+                </Border>
+                <Grid x:Name="HourLabels" Margin="0,6,0,0" Height="14"/>
+            </StackPanel>
+
+            <!-- Entries + quick restart -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*" MinWidth="200"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="+ Add time" Style="{StaticResource LinkBtn}" Click="AddTime_Click"
+                                VerticalAlignment="Center" AutomationProperties.AutomationId="TodayAddTime"/>
+                        <TextBlock Text="Entries" Style="{StaticResource SectionTitle}" FontSize="16" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="EntryCount" FontSize="13" Foreground="{DynamicResource TextDim}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ContentControl x:Name="SplitHost" Margin="0,0,0,10" Focusable="False"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel x:Name="Entries" AutomationProperties.Name="Today's entries"/>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Start again" Style="{StaticResource SectionTitle}" FontSize="16" Margin="0,0,0,10"/>
+                    <StackPanel x:Name="Recent"/>
+                    <Button x:Name="AddProjectBtn" Content="+ Add project" Style="{StaticResource LinkBtn}" Click="AddProject_Click"
+                            HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.AutomationId="TodayAddProject"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

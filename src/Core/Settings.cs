@@ -54,6 +54,12 @@ public sealed class Settings
     /// <summary>Show each project's ASN next to its title in the main window's list.</summary>
     public bool ShowAsnInMainList { get; set; } = false;
 
+    /// <summary>Hours a normal working day aims for: the Today meter and the Reports target line.</summary>
+    public double DailyTargetHours { get; set; } = 7.5;
+
+    /// <summary>Skip animations (switcher slides) even when Windows has them on.</summary>
+    public bool ReduceMotion { get; set; }
+
     /// <summary>Show milliseconds on the main window's running timer.</summary>
     public bool ShowTimerMilliseconds { get; set; } = false;
 
