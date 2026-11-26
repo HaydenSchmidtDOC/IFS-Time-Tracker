@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using TimeTracker.App.UI;
 using TimeTracker.Core;
+using TimeTracker.Core.Timesheet;
 
 namespace TimeTracker.App;
 
@@ -464,21 +465,7 @@ public partial class AddTimeDialog : Window
     /// and a genuine multi-way split without special-casing any of them.</summary>
     private static List<(DateTime Start, DateTime End)> SplitAroundSpanned(
         DateTime start, DateTime end, List<(DateTime Start, DateTime End)> spanned)
-    {
-        // The plain "rs > cursor"/"end > cursor" zero-length check still applies regardless of
-        // the configured minimum — a MinSplitBlockMinutes of 0 means "off" (no minimum beyond
-        // that), not "allow an actual zero-length row".
-        var minGap = TimeSpan.FromMinutes(Math.Max(0, A.Settings.MinSplitBlockMinutes));
-        var segments = new List<(DateTime, DateTime)>();
-        var cursor = start;
-        foreach (var (rs, re) in spanned)
-        {
-            if (rs > cursor && rs - cursor >= minGap) segments.Add((cursor, rs));
-            if (re > cursor) cursor = re;
-        }
-        if (end > cursor && end - cursor >= minGap) segments.Add((cursor, end));
-        return segments;
-    }
+        => BlockEditRules.SplitAroundSpanned(start, end, spanned, TimeSpan.FromMinutes(Math.Max(0, A.Settings.MinSplitBlockMinutes)));
 
     /// <summary>Pre-clips a freshly dragged span (calendar view's drag-to-add — see
     /// TimesheetWindow.BuildCalendar) so it never PARTIALLY overlaps an existing block: whichever
@@ -496,21 +483,7 @@ public partial class AddTimeDialog : Window
 
     /// <summary>Same as <see cref="ClipDragToEdges"/> for a span that may cross midnight.</summary>
     public static (DateTime Start, DateTime End) ClipSpanToEdges(DateTime start, DateTime end)
-    {
-        var startDt = start;
-        var endDt = end;
-        var lastDay = end.TimeOfDay == TimeSpan.Zero ? end.Date.AddDays(-1) : end.Date;
-        foreach (var (rs, re) in OccupiedRangesFor(start.Date, null, lastDay < start.Date ? start.Date : lastDay))
-        {
-            bool overlaps = startDt < re && endDt > rs;
-            if (!overlaps) continue;
-            bool fullyContained = rs >= startDt && re <= endDt;
-            if (fullyContained) continue;
-            if (startDt >= rs && startDt < re) startDt = re;
-            if (endDt > rs && endDt <= re) endDt = rs;
-        }
-        return (startDt, endDt);
-    }
+        => BlockEditRules.ClipToEdges(start, end, OccupiedRangesFor(start.Date, null, BlockEditRules.LastDay(start, end)));
 
     /// <summary>Validates the typed Times-mode span and, if valid, returns the actual segment(s)
     /// Commit() should write: just [start,end) for a plain non-overlapping entry, or one segment

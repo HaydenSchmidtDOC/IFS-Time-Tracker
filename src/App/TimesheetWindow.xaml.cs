@@ -2376,14 +2376,12 @@ public partial class TimesheetWindow : Window
             // midnight), skipping the rows being rewritten by their stored id.
             var selfId = (self.Whole ?? self).Id;
             var otherId = alsoExcept is null ? null : (alsoExcept.Whole ?? alsoExcept).Id;
-            var lastDay = newEnd.TimeOfDay == TimeSpan.Zero ? newEnd.Date.AddDays(-1) : newEnd.Date;
-            foreach (var other in A.Log.ReadRange(newStart.Date, lastDay < newStart.Date ? newStart.Date : lastDay))
-            {
-                if (other.Unscheduled || other.Id == selfId || (otherId is not null && other.Id == otherId)) continue;
-                if (newStart < other.EndLocal && newEnd > other.StartLocal) return true;
-            }
-            return liveBlock is not null && !ReferenceEquals(self, liveBlock)
-                && newStart < liveBlock.EndLocal && newEnd > liveBlock.StartLocal;
+            var occupied = A.Log.ReadRange(newStart.Date, TimeTracker.Core.Timesheet.BlockEditRules.LastDay(newStart, newEnd))
+                .Where(o => !o.Unscheduled && o.Id != selfId && (otherId is null || o.Id != otherId))
+                .Select(o => (o.StartLocal, o.EndLocal))
+                .ToList();
+            if (liveBlock is not null && !ReferenceEquals(self, liveBlock)) occupied.Add((liveBlock.StartLocal, liveBlock.EndLocal));
+            return TimeTracker.Core.Timesheet.BlockEditRules.OverlapsAny(newStart, newEnd, occupied);
         }
 
         // Only the live block is a hard stop for a resize's neighbour lookup; a midnight-crossing
@@ -2783,11 +2781,11 @@ public partial class TimesheetWindow : Window
             // the file its ORIGINAL date belongs to, so the new start has to stay within that same
             // file/month (see its remarks). Within the same month, a cross-DAY move is just a
             // normal rewrite with a different date, no different from changing its time-of-day.
-            bool crossMonth = newStart.Year != row.StartLocal.Year || newStart.Month != row.StartLocal.Month;
+            bool crossMonth = !TimeTracker.Core.Timesheet.BlockEditRules.StaysInMonthFile(row.StartLocal, newStart);
 
             bool neighborOkSpan = !neighborChanged
                 || (neighborNewEnd > neighborNewStart
-                    && neighborNewStart!.Value.Year == nRow!.StartLocal.Year && neighborNewStart.Value.Month == nRow.StartLocal.Month);
+                    && TimeTracker.Core.Timesheet.BlockEditRules.StaysInMonthFile(nRow!.StartLocal, neighborNewStart!.Value));
 
             var movePushes = new List<(TimeBlock Row, DateTime Start, DateTime End)>();
             bool ok = !crossMonth && newEnd > newStart && neighborOkSpan
