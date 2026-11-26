@@ -1,7 +1,13 @@
 using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
 using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using TimeTracker.App.Hosting;
+using TimeTracker.App.Services;
+using TimeTracker.Core.Timesheet;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -22,15 +28,12 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private bool _ownsInstanceMutex;
 
-    // GitHub repo the app checks for updates against. Public repo, so the releases/latest
-    // download URL needs no auth.
-    private const string UpdateOwner = "HaydenSchmidtDOC";
-    private const string UpdateRepo = "IFS-Time-Tracker";
-    // Command-line flag that turns a second instance of this exe into the updater (see
-    // TryHandleUpdateArgs). Kept as a const so the launch site and the handler can't drift.
-    private const string UpdateArg = "--update";
-
-    private static readonly HttpClient Http = new();
+    private IHost? _host;
+    private ILogger _logger = NullLogger.Instance;
+    public IServiceProvider Services => _host!.Services;
+    public UpdateService Updates { get; private set; } = null!;
+    public TimesheetEditor Editor { get; private set; } = null!;
+    private IUiDispatcher _ui = null!;
 
     public AppPaths Paths { get; private set; } = null!;
     public JsonStore Store { get; private set; } = null!;
@@ -43,7 +46,7 @@ public partial class App : Application
 
     private HotKeyManager _hotkeys = null!;
     private IdleWatcher _idle = null!;
-    private DispatcherTimer _uiTimer = null!;
+    private ITickSource _ticks = null!;
 
     private WinForms.NotifyIcon _tray = null!;
     private Drawing.Icon? _trayIcon;
@@ -72,20 +75,12 @@ public partial class App : Application
     /// <summary>True once Quit has been chosen — lets MainWindow tell "hide to tray" from a real exit.</summary>
     public bool IsQuitting { get; private set; }
 
-    /// <summary>Human-readable result of the last update check, shown in the Settings window's
-    /// Updates section (e.g. "v0.6.0 available" or "You're up to date"). Null until a check runs.</summary>
-    public string? LastUpdateCheckResult { get; private set; }
-
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        // Updater mode: a second instance of this exe launched with --update <newExe> <pid>.
-        // Must run BEFORE the single-instance mutex below — the first instance still holds
-        // "TimeTracker.SingleInstance" while it's exiting, so this instance would otherwise be
-        // rejected as a duplicate and shut down before doing the swap.
-        if (TryHandleUpdateArgs(e.Args)) return;
-        if (TryHandleAiHookArgs(e.Args)) return;
+        // Before the single-instance mutex: the exiting instance still holds it during an update.
+        if (CliModes.TryHandleUpdate(e.Args) || CliModes.TryHandleAiHook(e.Args)) { Shutdown(); return; }
 
         // Last-resort safety net: WPF kills the whole process on any unhandled exception on the
         // UI thread by default, with no dialog and nothing to diagnose from afterwards. For a
@@ -132,12 +127,20 @@ public partial class App : Application
         if (Settings.StartMinimized && !Settings.ShowTrayIcon && !Settings.PillVisible)
             Settings.StartMinimized = false;
 
-        Log = new CsvLog(Paths);
-        Tracker = new TrackerService(Store, Log);
-        Exporter = new IfsExporter(Log, Paths);
+        _host = AppHost.Build(Paths, Store, Settings, Dispatcher);
+        var sp = _host.Services;
+        _logger = sp.GetRequiredService<ILogger<App>>();
+        _logger.LogInformation("Starting {Version}", Assembly.GetExecutingAssembly().GetName().Version);
+        _ui = sp.GetRequiredService<IUiDispatcher>();
+        Log = sp.GetRequiredService<CsvLog>();
+        Tracker = sp.GetRequiredService<TrackerService>();
+        Exporter = sp.GetRequiredService<IfsExporter>();
+        Editor = sp.GetRequiredService<TimesheetEditor>();
+        Updates = sp.GetRequiredService<UpdateService>();
+        Updates.QuitRequested += QuitApp;
 
-        AiSessions = new AiSessionService(Paths, () => Settings, () => Tracker.IsRunning ? Tracker.Active : null);
-        AiSessions.SessionStarted += s => Dispatcher.BeginInvoke(() => { _aiPickQueue.Enqueue(s); ShowNextAiPick(); });
+        AiSessions = sp.GetRequiredService<AiSessionService>();
+        AiSessions.SessionStarted += s => _ui.Post(() => { _aiPickQueue.Enqueue(s); ShowNextAiPick(); });
         if (Settings.AiTrackingEnabled)
         {
             try
@@ -145,7 +148,7 @@ public partial class App : Application
                 var previous = ClaudeHookInstaller.Install(Paths, chain: Settings.AiChainedStatusLine);
                 if (previous is not null) { Settings.AiChainedStatusLine = previous; Store.SaveSettings(Settings); }
             }
-            catch { /* settings.json unreadable; the toggle surfaces the error */ }
+            catch (Exception ex) { _logger.LogWarning(ex, "Claude hook install failed"); /* the toggle surfaces the error */ }
         }
         _aiPipe = new AiPipeServer(msg =>
         {
@@ -154,7 +157,7 @@ public partial class App : Application
                 AiSessions.Handle(msg);
                 if (msg.Kind == "start") AiSessions.RefreshFromTranscript(msg.Provider, msg.SessionId);
             }
-            catch { /* a bad message must never take the app down */ }
+            catch (Exception ex) { _logger.LogWarning(ex, "Bad AI hook message"); /* must never take the app down */ }
         });
         _aiPipe.Start();
 
@@ -180,14 +183,10 @@ public partial class App : Application
         _idle.IdleEnded += OnIdleEnded;
         _idle.Start();
 
-        // Normal priority, not DispatcherTimer's default Background: Background sits below Render
-        // and Input, so any stretch of continuous rendering (an animation in Timesheets, a slide)
-        // pushed the pill's once-a-second update back by seconds at a time.
-        _uiTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
+        _ticks = sp.GetRequiredService<ITickSource>();
         // Checked first, before Tick fires — if it stops the session, everything Tick refreshes
         // (pill, timesheet, tray) should already see the post-stop state, not lag a tick behind.
-        _uiTimer.Tick += (_, _) => { CheckForLiveCollisionWithPrompt(); Tick?.Invoke(); UpdateTrayTooltip(); };
-        _uiTimer.Start();
+        _ticks.Tick += () => { CheckForLiveCollisionWithPrompt(); Tick?.Invoke(); UpdateTrayTooltip(); };
 
         UpdateTray();
         if (!Settings.StartMinimized) ShowMainWindow();
@@ -222,10 +221,10 @@ public partial class App : Application
         ShowReleaseNotesIfUpdated(firstRun);
 
         // Update check — fire-and-forget so startup never blocks on the network. Gated by the
-        // setting and throttled to at most once a day (see CheckForUpdatesAsync). Runs after the
+        // setting and throttled to at most once a day (see UpdateService.CheckAsync). Runs after the
         // main window is up so any prompt appears in front of a visible app.
         if (Settings.CheckForUpdates)
-            _ = CheckForUpdatesAsync(force: false);
+            _ = Updates.CheckAsync(force: false);
     }
 
     /// <summary>First launch after an update: shows that version's CHANGELOG section once. A fresh
@@ -742,7 +741,7 @@ public partial class App : Application
     {
         IsQuitting = true;
         SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
-        _uiTimer?.Stop();
+        (_ticks as IDisposable)?.Dispose();
         _idle?.Dispose();
         _hotkeys?.Dispose();
         _tray.Visible = false;
@@ -760,218 +759,23 @@ public partial class App : Application
         AiSessions?.Flush();
         if (_ownsInstanceMutex) _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
+        _logger.LogInformation("Exiting");
+        _host?.Dispose();
         base.OnExit(e);
-    }
-
-    // ---------------- updates ----------------
-
-    /// <summary>
-    /// Check GitHub Releases for a newer build and, if one is available (and not skipped), prompt
-    /// the user. Returns a short human-readable status string for the Settings window. When
-    /// <paramref name="force"/> is false the check is throttled to at most once a day; the
-    /// Settings "Check now" button passes true to bypass that. Runs on a background thread and
-    /// marshals back to the UI thread before showing any prompt.
-    /// </summary>
-    public async Task<string?> CheckForUpdatesAsync(bool force)
-    {
-        // Throttle: at most one automatic check per day. "Check now" (force) always runs.
-        if (!force && Settings.LastUpdateCheckUtc is { } last && DateTime.UtcNow - last < TimeSpan.FromDays(1))
-            return LastUpdateCheckResult;
-
-        Settings.LastUpdateCheckUtc = DateTime.UtcNow;
-        Store.SaveSettings(Settings);
-
-        var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
-        var checker = new UpdateChecker(Http, UpdateOwner, UpdateRepo);
-        var info = await Task.Run(() => checker.CheckAsync()).ConfigureAwait(false);
-
-        if (info is null)
-        {
-            LastUpdateCheckResult = "Couldn't reach the update server.";
-            return LastUpdateCheckResult;
-        }
-
-        if (!UpdateMetadata.IsNewer(current, info.Version))
-        {
-            LastUpdateCheckResult = "You're up to date.";
-            return LastUpdateCheckResult;
-        }
-
-        // Don't re-offer a version the user already chose to skip.
-        if (Settings.SkippedUpdateVersion is { } skipped
-            && UpdateMetadata.TryParseVersion(skipped, out var skippedV)
-            && skippedV == info.Version)
-        {
-            LastUpdateCheckResult = $"v{info.Version} available (skipped).";
-            return LastUpdateCheckResult;
-        }
-
-        LastUpdateCheckResult = $"v{info.Version} available.";
-        var choice = await Dispatcher.InvokeAsync(() => UpdatePrompt.Ask(info)).Task.ConfigureAwait(false);
-        switch (choice)
-        {
-            case UpdateChoice.UpdateNow:
-                await ApplyUpdateAsync(info).ConfigureAwait(false);
-                break;
-            case UpdateChoice.SkipVersion:
-                Settings.SkippedUpdateVersion = info.Version.ToString();
-                Store.SaveSettings(Settings);
-                break;
-        }
-        return LastUpdateCheckResult;
-    }
-
-    /// <summary>
-    /// Download and verify the new exe, then hand off to a second instance of this app (launched
-    /// with <see cref="UpdateArg"/>) to swap the file once this process exits. The running exe is
-    /// locked, so the swap can't happen in-process.
-    /// </summary>
-    private async Task ApplyUpdateAsync(UpdateInfo info)
-    {
-        var installer = new UpdateInstaller(Http);
-        var tmp = await Task.Run(() => installer.DownloadAsync(info)).ConfigureAwait(false);
-        if (tmp is null)
-        {
-            await Dispatcher.InvokeAsync(() => InfoPrompt.Show("Update failed", "The update couldn't be downloaded. Please try again later.")).Task.ConfigureAwait(false);
-            return;
-        }
-
-        var target = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(target))
-        {
-            TryDelete(tmp);
-            return;
-        }
-
-        // Launch a second instance as the updater, then quit. The updater waits for this process
-        // to exit, replaces the exe, and relaunches the app.
-        var psi = new ProcessStartInfo
-        {
-            FileName = target,
-            UseShellExecute = true,
-            Arguments = $"{UpdateArg} \"{tmp}\" {Environment.ProcessId}",
-        };
-        try
-        {
-            Process.Start(psi);
-        }
-        catch
-        {
-            TryDelete(tmp);
-            await Dispatcher.InvokeAsync(() => InfoPrompt.Show("Update failed", "The updater couldn't be started. Please try again later.")).Task.ConfigureAwait(false);
-            return;
-        }
-
-        // QuitApp touches WPF objects (tray, windows), and we're on a thread-pool thread after the
-        // ConfigureAwait(false) awaits above — it must run on the UI thread or it throws and the
-        // app never exits, leaving the updater waiting on it forever.
-        await Dispatcher.InvokeAsync(QuitApp).Task.ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// <c>--install-claude-hook</c> / <c>--remove-claude-hook</c>: edit Claude Code's settings.json and exit.
-    /// </summary>
-    private bool TryHandleAiHookArgs(string[] args)
-    {
-        var install = args.Contains("--install-claude-hook", StringComparer.OrdinalIgnoreCase);
-        var remove = args.Contains("--remove-claude-hook", StringComparer.OrdinalIgnoreCase);
-        if (!install && !remove) return false;
-
-        var paths = new AppPaths();
-        var store = new JsonStore(paths);
-        var settings = store.LoadSettings();
-        if (install)
-        {
-            var previous = ClaudeHookInstaller.Install(paths, chain: settings.AiChainedStatusLine);
-            if (previous is not null) settings.AiChainedStatusLine = previous;
-            settings.AiTrackingEnabled = true;
-        }
-        else
-        {
-            ClaudeHookInstaller.Remove(restoreStatusLine: settings.AiChainedStatusLine);
-            settings.AiChainedStatusLine = null;
-        }
-        store.SaveSettings(settings);
-        Shutdown();
-        return true;
-    }
-
-    /// <summary>
-    /// Updater mode: swap in a downloaded exe once the original process has exited, then relaunch
-    /// the app. Returns true (and the caller returns from OnStartup immediately) when the args
-    /// were the updater's. Args: <c>--update &lt;newExe&gt; &lt;pid&gt;</c>.
-    /// </summary>
-    private bool TryHandleUpdateArgs(string[] args)
-    {
-        if (args.Length < 3 || !string.Equals(args[0], UpdateArg, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        var newExe = args[1];
-        var pid = int.TryParse(args[2], out var p) ? p : 0;
-
-        // Wait for the original process to exit so its file lock on the exe is released.
-        if (pid > 0)
-        {
-            try
-            {
-                using var proc = Process.GetProcessById(pid);
-                proc.WaitForExit();
-            }
-            catch { /* process already gone — fine */ }
-        }
-
-        var target = Environment.ProcessPath;
-        var ok = !string.IsNullOrWhiteSpace(target)
-                 && File.Exists(newExe)
-                 && TryReplace(target!, newExe);
-
-        TryDelete(newExe);
-
-        // Relaunch the freshly-updated app (without the --update flag) so the user lands back in
-        // a running tracker. Only when the swap succeeded.
-        if (ok && !string.IsNullOrWhiteSpace(target))
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
-            }
-            catch { /* best effort — the update still applied */ }
-        }
-
-        Shutdown();
-        return true;
-    }
-
-    private static bool TryReplace(string target, string newExe)
-    {
-        try
-        {
-            // File.Replace is atomic-ish and preserves the target's metadata; falls back to a
-            // delete+move if the target doesn't exist yet.
-            if (File.Exists(target)) File.Replace(newExe, target, null);
-            else File.Move(newExe, target);
-            return true;
-        }
-        catch { return false; }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort */ }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        try
+        if (_host is not null) _logger.LogCritical(e.Exception, "Unhandled UI exception");
+        else
         {
-            var dir = Paths?.DataFolder ?? AppContext.BaseDirectory;
-            var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {e.Exception}\n\n";
-            File.AppendAllText(Path.Combine(dir, "crash.log"), line);
+            // Before the host (and its log) exists.
+            try { File.AppendAllText(Path.Combine(Paths?.DataFolder ?? AppContext.BaseDirectory, "crash.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {e.Exception}\n\n"); }
+            catch { /* logging must never be what actually crashes the app */ }
         }
-        catch { /* logging must never be what actually crashes the app */ }
 
         MessageBox.Show(
-            $"Something went wrong, and it's been written to crash.log in the data folder.\n\n" +
+            $"Something went wrong, and it's been written to the log in the data folder.\n\n" +
             "The app is staying open so you don't lose an active tracking session — but if things " +
             "look off, it's worth saving your work and restarting.\n\n" + e.Exception.Message,
             "IFS Time Tracker — unexpected error", MessageBoxButton.OK, MessageBoxImage.Warning);

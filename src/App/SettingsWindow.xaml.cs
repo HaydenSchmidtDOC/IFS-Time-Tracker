@@ -83,7 +83,7 @@ public partial class SettingsWindow : Window
         _checkUpdatesToggle = new ToggleSwitch(s.CheckForUpdates);
         _checkUpdatesToggle.Toggled += on => { A.Settings.CheckForUpdates = on; A.Store.SaveSettings(A.Settings); };
         CheckUpdatesToggleHost.Content = _checkUpdatesToggle.Root;
-        UpdateStatusText.Text = A.LastUpdateCheckResult ?? "Not checked yet.";
+        UpdateStatusText.Text = A.Updates.LastResult ?? "Not checked yet.";
         IdleBox.Text = s.IdleThresholdMinutes.ToString();
         IdleBox.LostFocus += (_, _) =>
         {
@@ -659,7 +659,7 @@ public partial class SettingsWindow : Window
     private async void CheckNow_Click(object sender, RoutedEventArgs e)
     {
         UpdateStatusText.Text = "Checking…";
-        var result = await A.CheckForUpdatesAsync(force: true);
+        var result = await A.Updates.CheckAsync(force: true);
         UpdateStatusText.Text = result ?? "No update available.";
     }
     private void TitleBar_Drag(object sender, MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Left) DragMove(); }
