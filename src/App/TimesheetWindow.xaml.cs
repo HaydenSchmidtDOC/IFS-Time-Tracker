@@ -2269,56 +2269,22 @@ public partial class TimesheetWindow : Window
 
         double YToMinutes(double y) => y / CalendarPxPerHour * 60.0;
         double MinutesToY(double minutes) => minutes / 60.0 * CalendarPxPerHour;
-        double SnapTo(double rawMinutes, int step) => Math.Round(rawMinutes / step) * (double)step;
 
         // ---- One snapping set for drags, resizes and drawing ----
         // Times snap to the drag grid, then pull onto a "magnet" when one is within a few pixels:
         // the edge of any other block in view (including midnight cuts) and "now" (so a block can
         // be drawn or dragged right up to the current time).
-        var magnets = new List<(DateTime T, string Id)>();
-        static DateTime TruncMin(DateTime t) => new(t.Ticks - t.Ticks % TimeSpan.TicksPerMinute);
+        // Rules live in Core (SnapEngine, unit-tested); this view only feeds it blocks and zoom.
+        const double SnapMagnetPx = 7;
+        var snapper = new TimeTracker.Core.Timesheet.SnapEngine(A.Settings.DragSnapMinutes, SnapMagnetPx / CalendarPxPerHour * 60.0);
         foreach (var list in byDay.Values)
             foreach (var mb in list)
-            {
-                if (mb.Unscheduled) continue;
-                magnets.Add((TruncMin(mb.StartLocal), mb.Id));
-                magnets.Add((TruncMin(mb.EndLocal), mb.Id));
-            }
-        magnets.Add((TruncMin(DateTime.Now), ""));
-        const double SnapMagnetPx = 7;
-        double MagnetMinutes() => SnapMagnetPx / CalendarPxPerHour * 60.0;
+                if (!mb.Unscheduled) snapper.AddBlock(mb.Id, mb.StartLocal, mb.EndLocal);
+        snapper.AddNow(DateTime.Now);
 
-        // Nearest magnet to `t` within reach (ignoring the row being dragged), else null.
-        DateTime? NearestMagnet(DateTime t, string? excludeId, out double distMin)
-        {
-            DateTime? best = null;
-            distMin = double.MaxValue;
-            double reach = MagnetMinutes();
-            foreach (var (mt, id) in magnets)
-            {
-                if (excludeId is not null && id == excludeId) continue;
-                double dist = Math.Abs((mt - t).TotalMinutes);
-                if (dist <= reach && dist < distMin) { best = mt; distMin = dist; }
-            }
-            return best;
-        }
-
-        DateTime SnapTime(DateTime raw, string? excludeId)
-        {
-            if (NearestMagnet(raw, excludeId, out _) is DateTime m) return m;
-            return raw.Date + TimeSpan.FromMinutes(SnapTo(raw.TimeOfDay.TotalMinutes, Math.Max(1, A.Settings.DragSnapMinutes)));
-        }
-
-        // Snaps a span of fixed length by whichever of its two edges has the closer magnet,
-        // falling back to the grid for the start.
+        DateTime SnapTime(DateTime raw, string? excludeId) => snapper.Snap(raw, excludeId).Time;
         DateTime SnapSpanStart(DateTime rawStart, TimeSpan length, string? excludeId)
-        {
-            var ms = NearestMagnet(rawStart, excludeId, out var ds);
-            var me = NearestMagnet(rawStart + length, excludeId, out var de);
-            if (ms is not null && (me is null || ds <= de)) return ms.Value;
-            if (me is not null) return me.Value - length;
-            return SnapTime(rawStart, excludeId);
-        }
+            => snapper.SnapSpanStart(rawStart, length, excludeId).Time;
 
         // Minutes-on-`day` flavour for the pixel-based resize code.
         double SnapMinutesOn(DateTime day, double rawMinutes, string? excludeId)
@@ -2396,18 +2362,6 @@ public partial class TimesheetWindow : Window
                 Canvas.SetTop(piece, pTop);
                 piece.Height = Math.Max(1, pBot - pTop);
             }
-        }
-
-        // Snaps both edges to the configured drag-snap grid (same one block-resize/move uses),
-        // then guarantees a non-zero span by nudging the end forward a step if it ever rounds
-        // down onto the start — a live preview during a short drag should never show "12:00–12:00".
-        (TimeSpan Start, TimeSpan End) SnappedAddRange(double yTop, double yBottom)
-        {
-            int snap = Math.Max(1, A.Settings.DragSnapMinutes);
-            double startMinutes = Clamp(SnapTo(YToMinutes(yTop), snap), 0, 24 * 60 - snap);
-            double endMinutes = Clamp(SnapTo(YToMinutes(yBottom), snap), snap, 24 * 60);
-            if (endMinutes <= startMinutes) endMinutes = Math.Min(24 * 60, startMinutes + snap);
-            return (TimeSpan.FromMinutes(startMinutes), TimeSpan.FromMinutes(endMinutes));
         }
 
         // Final safety net, checked once at commit time against EVERY other block that day (not
