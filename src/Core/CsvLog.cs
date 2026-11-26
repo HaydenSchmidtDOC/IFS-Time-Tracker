@@ -236,7 +236,10 @@ public sealed class CsvLog
             string code = projectChanged ? updated.ProjectCode : f[1];
             string asn = projectChanged ? updated.Asn : f[2];
             string name = projectChanged ? updated.ProjectName : f[3];
-            string blockId = f.Count > 10 && !string.IsNullOrEmpty(f[10]) ? f[10] : NewId();
+            // A legacy row gets a real id now; the caller may choose it (so undo can find the row again).
+            string blockId = f.Count > 10 && !string.IsNullOrEmpty(f[10]) ? f[10]
+                : !string.IsNullOrEmpty(updated.Id) && !updated.Id.StartsWith("legacy:", StringComparison.Ordinal) ? updated.Id
+                : NewId();
             long durationSeconds = Math.Max(0, (long)(updated.EndLocal - updated.StartLocal).TotalSeconds);
 
             lines[i] = Csv.Line(new[]
