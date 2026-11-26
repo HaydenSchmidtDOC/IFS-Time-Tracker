@@ -1,4 +1,5 @@
 using System.Windows;
+using TimeTracker.App.Services;
 using TimeTracker.Core;
 
 namespace TimeTracker.App;
@@ -15,12 +16,8 @@ public partial class IdlePrompt : Window
     }
 
     /// <summary>Ask whether to keep the idle span. Returns true to keep, false to discard.</summary>
-    public static bool Ask(Project project, TimeSpan away)
-    {
-        var w = new IdlePrompt(project, away);
-        w.ShowDialog();
-        return w._keep;
-    }
+    public static Task<bool> AskAsync(Project project, TimeSpan away)
+        => App.Current.Prompts.Show(PromptPriority.High, () => new IdlePrompt(project, away), w => w._keep);
 
     private void Keep_Click(object sender, RoutedEventArgs e) { _keep = true; Close(); }
     private void Discard_Click(object sender, RoutedEventArgs e) { _keep = false; Close(); }

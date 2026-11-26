@@ -33,6 +33,7 @@ public partial class App : Application
     public IServiceProvider Services => _host!.Services;
     public UpdateService Updates { get; private set; } = null!;
     public ThemeService Themes { get; private set; } = null!;
+    public PromptService Prompts { get; private set; } = null!;
     public TimesheetEditor Editor { get; private set; } = null!;
     private IUiDispatcher _ui = null!;
 
@@ -50,7 +51,10 @@ public partial class App : Application
     private ITickSource _ticks = null!;
 
     private WinForms.NotifyIcon _tray = null!;
+    private WinForms.ContextMenuStrip _menu = null!;
     private Drawing.Icon? _trayIcon;
+    private TrayFlyout? _flyout;
+    private MouseWheelHook? _wheel;
 
     private MainWindow _main = null!;
     private PillWindow _pill = null!;
@@ -123,6 +127,7 @@ public partial class App : Application
         _ui = sp.GetRequiredService<IUiDispatcher>();
 
         Themes = sp.GetRequiredService<ThemeService>();
+        Prompts = sp.GetRequiredService<PromptService>();
         IsLightTheme = Themes.Apply(Resources);
         Themes.FilesChanged += ApplyThemeAndAccent;
         // Windows > Personalization changes (General = light/dark, Color = accent). Every themed
@@ -174,6 +179,7 @@ public partial class App : Application
         _hotkeys = new HotKeyManager();
         _hotkeys.Register(ModifierKeys.Control, Key.Up, OpenSwitcher);
         _hotkeys.Register(ModifierKeys.Control, Key.Down, OpenSwitcher);
+        ApplyWheelHook();
 
         _idle = new IdleWatcher(() => Tracker.IsRunning, Settings.IdleThresholdMinutes);
         _idle.IdleEnded += OnIdleEnded;
@@ -311,16 +317,49 @@ public partial class App : Application
             Text = "IFS Time Tracker",
             Visible = Settings.ShowTrayIcon,
         };
-        _tray.DoubleClick += (_, _) => ShowMainOrTimesheets();
+        _tray.MouseClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) ToggleFlyout(null); };
+        _tray.DoubleClick += (_, _) => { _flyout?.Close(); ShowMainOrTimesheets(); };
+        _menu = BuildMenu();
+        _tray.ContextMenuStrip = _menu;
+    }
 
-        var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("Open", null, (_, _) => ShowMainOrTimesheets());
+    /// <summary>The right-click menu shared by the tray icon and the pill, painted with theme tokens.</summary>
+    private WinForms.ContextMenuStrip BuildMenu()
+    {
+        var menu = new WinForms.ContextMenuStrip { Renderer = new ThemedMenuRenderer(), ShowImageMargin = false };
+        var startStop = new WinForms.ToolStripMenuItem("Stop", null, (_, _) => { if (Tracker.IsRunning) StopWithPrompt(); else ResumeLast(); });
+        var pill = new WinForms.ToolStripMenuItem("Hide pill", null, (_, _) => SetPillVisible(!Settings.PillVisible));
+        menu.Items.Add("Open TimeTracker", null, (_, _) => ShowMainOrTimesheets());
         menu.Items.Add("Switch project…", null, (_, _) => OpenSwitcher());
+        menu.Items.Add("Timesheets", null, (_, _) => OpenTimesheets());
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Stop", null, (_, _) => StopWithPrompt());
+        menu.Items.Add(startStop);
+        menu.Items.Add(pill);
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => QuitApp());
-        _tray.ContextMenuStrip = menu;
+        menu.Opening += (_, _) =>
+        {
+            startStop.Text = Tracker.IsRunning ? "Stop" : Tracker.LastActive is { } last ? $"Resume {last.Code}" : "Start";
+            startStop.Enabled = Tracker.IsRunning || Tracker.LastActive is not null;
+            pill.Text = Settings.PillVisible ? "Hide pill" : "Show pill";
+            menu.ForeColor = ThemedMenuRenderer.Token("Text");
+        };
+        return menu;
+    }
+
+    /// <summary>Pill right-click: the same menu as the tray icon, at the cursor.</summary>
+    public void ShowContextMenu() => _menu.Show(WinForms.Cursor.Position);
+
+    /// <summary>Open the flyout next to anchor (physical pixels; the cursor when null), or close it if open.</summary>
+    public void ToggleFlyout(Drawing.Rectangle? anchor)
+    {
+        if (_flyout is not null) { _flyout.Close(); return; }
+        // The click that just closed it by taking focus away shouldn't reopen it.
+        if ((DateTime.UtcNow - TrayFlyout.LastDeactivatedUtc).TotalMilliseconds < 300) return;
+        var c = WinForms.Cursor.Position;
+        _flyout = new TrayFlyout(anchor ?? new Drawing.Rectangle(c.X, c.Y, 1, 1));
+        _flyout.Closed += (_, _) => _flyout = null;
+        _flyout.Show();
     }
 
     private void UpdateTray()
@@ -413,25 +452,34 @@ public partial class App : Application
     }
 
     /// <summary>Start or switch to a project, prompting for a note on any block being ended.</summary>
-    public void StartOrSwitch(Project project)
-    {
-        if (Tracker.IsRunning && Tracker.Active is { } ending && ending.Id != project.Id)
-        {
-            var note = MaybeAskNote(ending);
-            Tracker.StartOrSwitch(project, note);
-        }
-        else
-        {
-            Tracker.StartOrSwitch(project);
-        }
-    }
+    public void StartOrSwitch(Project project) => EndThen(project);
 
-    public void StopWithPrompt()
+    public void StopWithPrompt() => EndThen(null);
+
+    // While a note prompt is open, further start/stop requests don't stack more prompts: the
+    // latest request is remembered and carried out once the note is answered.
+    private bool _askingNote;
+    private Project? _nextAfterNote;
+
+    /// <summary>Ends the live block (asking for its note) and then starts next, or stops when next is null.</summary>
+    private async void EndThen(Project? next)
     {
-        if (Tracker.IsRunning && Tracker.Active is { } ending)
-            Tracker.Stop(MaybeAskNote(ending));
-        else
-            Tracker.Stop();
+        _nextAfterNote = next;
+        if (_askingNote) return;
+        if (Tracker.IsRunning && Tracker.Active is { } ending && ending.Id != next?.Id)
+        {
+            string note;
+            _askingNote = true;
+            try { note = await MaybeAskNoteAsync(ending); }
+            finally { _askingNote = false; }
+            next = _nextAfterNote;
+            // Ended some other way while the prompt was open (collision, idle discard): nothing to attach to.
+            if (Tracker.Active?.Id != ending.Id) note = "";
+            if (next is null) Tracker.Stop(note);
+            else Tracker.StartOrSwitch(next, note);
+        }
+        else if (next is null) Tracker.Stop();
+        else Tracker.StartOrSwitch(next);
     }
 
     /// <summary>Resume the last project (pill Start toggle when stopped).</summary>
@@ -446,6 +494,9 @@ public partial class App : Application
         return NotePrompt.Ask(ending) ?? "";
     }
 
+    private async Task<string> MaybeAskNoteAsync(Project ending)
+        => Settings.PromptForNote ? await NotePrompt.AskAsync(ending) ?? "" : "";
+
     /// <summary>Runs once a second (see the _uiTimer.Tick hookup) to notice a live session that's
     /// grown into an existing block ahead of it, and — unlike the old CheckForLiveCollision, which
     /// stopped it with an empty note before anyone could react — gives the same note-prompting
@@ -453,12 +504,21 @@ public partial class App : Application
     /// duty: NotePrompt's explanation line is swapped for the collision explanation instead of a
     /// separate "Session ended" popup stacking on top. Notes off skips straight to the plain
     /// heads-up, since there's nothing to collect.</summary>
-    private void CheckForLiveCollisionWithPrompt()
+    private bool _collisionPrompting;
+
+    private async void CheckForLiveCollisionWithPrompt()
     {
-        if (Tracker.PeekLiveCollision() is not { } collision) return;
+        if (_collisionPrompting || Tracker.PeekLiveCollision() is not { } collision) return;
         string note = "";
         if (Settings.PromptForNote && Tracker.Active is { } ending)
-            note = NotePrompt.Ask(ending, explanation: CollisionMessage(collision, ended: true)) ?? "";
+        {
+            _collisionPrompting = true;
+            try { note = await NotePrompt.AskAsync(ending, CollisionMessage(collision, ended: true), PromptPriority.High) ?? ""; }
+            finally { _collisionPrompting = false; }
+            // Stopped or switched while the prompt was open: the collision is already resolved.
+            if (Tracker.PeekLiveCollision() is not { } still) return;
+            collision = still;
+        }
         Tracker.FinishLiveCollision(collision, note);
         if (!Settings.PromptForNote) InfoPrompt.Show("Session ended", CollisionMessage(collision, ended: true));
     }
@@ -499,14 +559,50 @@ public partial class App : Application
         _aiPicker.Show(); // takes focus, returns it to the terminal on close — see SwitcherWindow
     }
 
-    public void OpenSwitcher()
+    public void OpenSwitcher() => OpenSwitcher(null);
+
+    /// <param name="at">Physical pixels to open at (the mouse, from Ctrl+Alt+wheel); screen centre when null.</param>
+    private void OpenSwitcher(Drawing.Point? at)
     {
         if (_switcher is { IsVisible: true }) { _switcher.Activate(); return; }
         _hotkeys.PauseAll(); // let Ctrl+Up/Down work as plain navigation while it's open — see HotKeyManager.PauseAll
-        _switcher = new SwitcherWindow();
-        _switcher.Closed += (_, _) => { _switcher = null; _hotkeys.ResumeAll(); };
+        _switcher = new SwitcherWindow(at: at);
+        if (_wheel is not null) _wheel.SwitcherOpen = true;
+        _switcher.Closed += (_, _) =>
+        {
+            _switcher = null;
+            _hotkeys.ResumeAll();
+            if (_wheel is not null) _wheel.SwitcherOpen = false;
+        };
         _switcher.Show();
-        _switcher.Activate();
+    }
+
+    public void SetWheelSwitcherEnabled(bool on)
+    {
+        Settings.WheelSwitcherEnabled = on;
+        Store.SaveSettings(Settings);
+        ApplyWheelHook();
+    }
+
+    private void ApplyWheelHook()
+    {
+        if (Settings.WheelSwitcherEnabled && _wheel is null)
+        {
+            _wheel = new MouseWheelHook(Dispatcher);
+            _wheel.OpenRequested += (_, x, y) => OpenSwitcher(new Drawing.Point(x, y));
+            _wheel.Scrolled += delta => _switcher?.Wheel(delta);
+        }
+        else if (!Settings.WheelSwitcherEnabled && _wheel is not null)
+        {
+            _wheel.Dispose();
+            _wheel = null;
+        }
+    }
+
+    public void SetSwitcherStyle(string style)
+    {
+        Settings.QuickSwitcherStyle = style;
+        Store.SaveSettings(Settings);
     }
 
     /// <summary>Open the weekly timesheet view, animating it growing out of the main window.</summary>
@@ -544,12 +640,11 @@ public partial class App : Application
         ts.AnimateCloseTo(_main, ShowMainWindow);
     }
 
-    private void OnIdleEnded(DateTime idleStartUtc)
+    private async void OnIdleEnded(DateTime idleStartUtc)
     {
         if (Tracker.Active is not { } p) return;
-        var away = DateTime.UtcNow - idleStartUtc;
-        bool keep = IdlePrompt.Ask(p, away);
-        if (!keep) Tracker.DiscardIdleSince(idleStartUtc);
+        bool keep = await IdlePrompt.AskAsync(p, DateTime.UtcNow - idleStartUtc);
+        if (!keep && Tracker.Active?.Id == p.Id) Tracker.DiscardIdleSince(idleStartUtc);
     }
 
     /// <summary>Re-read the idle threshold from Settings into the running watcher.</summary>
@@ -648,6 +743,8 @@ public partial class App : Application
         (_ticks as IDisposable)?.Dispose();
         _idle?.Dispose();
         _hotkeys?.Dispose();
+        _wheel?.Dispose();
+        _flyout?.Close();
         _tray.Visible = false;
         _tray.Dispose();
         _trayIcon?.Dispose();

@@ -1,4 +1,5 @@
 using System.Windows;
+using TimeTracker.App.Services;
 
 namespace TimeTracker.App;
 
@@ -16,11 +17,9 @@ public partial class InfoPrompt : Window
         Sub.Text = message;
     }
 
-    public static void Show(string title, string message)
-    {
-        var w = new InfoPrompt(title, message);
-        w.ShowDialog();
-    }
+    /// <summary>Queued (see PromptService); the task completes when it's dismissed.</summary>
+    public static Task Show(string title, string message)
+        => App.Current.Prompts.Show(PromptPriority.Normal, () => new InfoPrompt(title, message), _ => true);
 
     private void Ok_Click(object sender, RoutedEventArgs e) => Close();
 }

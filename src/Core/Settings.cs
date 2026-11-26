@@ -166,9 +166,16 @@ public sealed class Settings
     /// restores whatever hue was last picked, same as a project's colour never resets itself.</summary>
     public string CustomAccentColor { get; set; } = "#2D6B8F";
 
-    /// <summary>Which bundled full-palette theme is active when <see cref="ThemeMode"/> is
-    /// "Custom": "Nightshade", "Terminal", or "Sunset".</summary>
+    /// <summary>Theme used when <see cref="ThemeMode"/> is "Custom": a bundled one (Nightshade,
+    /// Sunset, Terminal) or the name of a file in the themes folder.</summary>
     public string CustomThemeName { get; set; } = "Nightshade";
+
+    /// <summary>Quick switcher presentation: "List" (full list, highlight slides, stops at the
+    /// ends) or "Rolling" (fixed centre highlight, wraps around).</summary>
+    public string QuickSwitcherStyle { get; set; } = "List";
+
+    /// <summary>Ctrl+Alt+mouse wheel opens the quick switcher anywhere (a low-level mouse hook).</summary>
+    public bool WheelSwitcherEnabled { get; set; } = true;
 
     /// <summary>
     /// Whether to check GitHub Releases for a newer build. When on (the default), the app checks

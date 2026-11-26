@@ -10,7 +10,7 @@ namespace TimeTracker.App.Services;
 
 /// <summary>Checks GitHub Releases for a newer build, prompts, downloads and hands off to the
 /// <c>--update</c> instance (see <see cref="CliModes"/>). Settings are only touched on the UI thread.</summary>
-public sealed class UpdateService(Settings settings, JsonStore store, IUiDispatcher ui, ILogger<UpdateService> log)
+public sealed class UpdateService(Settings settings, JsonStore store, IUiDispatcher ui, PromptService prompts, ILogger<UpdateService> log)
 {
     // Public repo, so the releases/latest download URL needs no auth.
     private const string Owner = "HaydenSchmidtDOC";
@@ -44,7 +44,7 @@ public sealed class UpdateService(Settings settings, JsonStore store, IUiDispatc
 
         LastResult = $"v{info.Version} available.";
         log.LogInformation("Update {Version} available", info.Version);
-        var choice = await ui.InvokeAsync(() => UpdatePrompt.Ask(info)).ConfigureAwait(false);
+        var choice = await (await ui.InvokeAsync(() => UpdatePrompt.AskAsync(prompts, info)).ConfigureAwait(false)).ConfigureAwait(false);
         switch (choice)
         {
             case UpdateChoice.UpdateNow:
@@ -96,5 +96,5 @@ public sealed class UpdateService(Settings settings, JsonStore store, IUiDispatc
     }
 
     private Task ShowAsync(string title, string message)
-        => ui.InvokeAsync(() => { InfoPrompt.Show(title, message); return true; });
+        => ui.InvokeAsync(() => InfoPrompt.Show(title, message));
 }

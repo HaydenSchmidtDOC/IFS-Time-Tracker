@@ -33,6 +33,7 @@ public static class AppHost
         });
         s.AddSingleton<UpdateService>();
         s.AddSingleton<ThemeService>();
+        s.AddSingleton<PromptService>();
         return b.Build();
     }
 }

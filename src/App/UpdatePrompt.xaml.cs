@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using TimeTracker.App.Services;
 using TimeTracker.Core;
 
 namespace TimeTracker.App;
@@ -46,12 +47,8 @@ public partial class UpdatePrompt : Window
     }
 
     /// <summary>Show the update prompt. Returns the user's choice.</summary>
-    public static UpdateChoice Ask(UpdateInfo info)
-    {
-        var w = new UpdatePrompt(info);
-        w.ShowDialog();
-        return w._choice;
-    }
+    public static Task<UpdateChoice> AskAsync(PromptService prompts, UpdateInfo info)
+        => prompts.Show(PromptPriority.Low, () => new UpdatePrompt(info), w => w._choice);
 
     private void UpdateNow_Click(object sender, RoutedEventArgs e) { _choice = UpdateChoice.UpdateNow; Close(); }
     private void Later_Click(object sender, RoutedEventArgs e) { _choice = UpdateChoice.Later; Close(); }

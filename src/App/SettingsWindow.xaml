@@ -131,6 +131,26 @@
                     </Grid>
                     <TextBlock Text="Stops the main window from being closed by accident — it can still be minimised, and reopened from the pill or tray icon."
                                FontSize="11" Foreground="{DynamicResource TextFaint}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Quick switcher style" FontSize="13"
+                                   Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                        <ContentControl Grid.Column="1" x:Name="SwitcherStyleHost" Focusable="False" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Ctrl+Alt+mouse wheel opens the switcher" FontSize="13"
+                                   Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                        <ContentControl Grid.Column="1" x:Name="WheelSwitcherToggleHost" Focusable="False" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="Keep holding Ctrl and scroll to move; let go of Ctrl to switch."
+                               FontSize="11" Foreground="{DynamicResource TextFaint}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

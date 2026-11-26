@@ -171,7 +171,7 @@ public partial class PillWindow : Window
         StartTween(targetLeft, targetTop, targetWidth, ms, () => A.Tracker.SavePillPosition(Left, Top));
     }
 
-    private void Pill_RightClick(object sender, MouseButtonEventArgs e) => A.ShowMainOrTimesheets();
+    private void Pill_RightClick(object sender, MouseButtonEventArgs e) => A.ShowContextMenu();
 
     // ---------------- drag ----------------
 
@@ -220,7 +220,11 @@ public partial class PillWindow : Window
         _dragging = false;
         Pill.ReleaseMouseCapture();
         if (_moved) StartGlide();
-        else A.Tracker.SavePillPosition(Left, Top);
+        else
+        {
+            A.Tracker.SavePillPosition(Left, Top);
+            A.ToggleFlyout(WindowPlacement.Bounds(this)); // a click, not a drag
+        }
     }
 
     // ---------------- manual per-frame animation ----------------

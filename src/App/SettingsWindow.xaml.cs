@@ -77,6 +77,12 @@ public partial class SettingsWindow : Window
         _minimizeAppOnlyToggle = new ToggleSwitch(s.MinimizeAppOnly);
         _minimizeAppOnlyToggle.Toggled += on => A.SetMinimizeAppOnly(on);
         MinimizeAppOnlyToggleHost.Content = _minimizeAppOnlyToggle.Root;
+        var switcherStyle = new SegmentedToggle("Full list", "Rolling loop", s.QuickSwitcherStyle == "Rolling" ? 1 : 0, fontSize: 11.5);
+        switcherStyle.SelectionChanged += i => A.SetSwitcherStyle(i == 1 ? "Rolling" : "List");
+        SwitcherStyleHost.Content = switcherStyle.Root;
+        var wheel = new ToggleSwitch(s.WheelSwitcherEnabled);
+        wheel.Toggled += on => A.SetWheelSwitcherEnabled(on);
+        WheelSwitcherToggleHost.Content = wheel.Root;
         _showAsnToggle = new ToggleSwitch(s.ShowAsnInMainList);
         _showAsnToggle.Toggled += on => A.SetShowAsnInMainList(on);
         ShowAsnToggleHost.Content = _showAsnToggle.Root;

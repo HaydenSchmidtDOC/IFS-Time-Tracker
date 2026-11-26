@@ -1,0 +1,87 @@
+<Window x:Class="TimeTracker.App.TrayFlyout"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="IFS Time Tracker" Width="330" SizeToContent="Height"
+        WindowStartupLocation="Manual" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False"
+        Topmost="True" FontFamily="{StaticResource UiFont}" Deactivated="Window_Deactivated">
+    <Window.Resources>
+        <!-- List row: flat until hovered. -->
+        <Style x:Key="FlyRow" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" CornerRadius="7" Background="{TemplateBinding Background}" Padding="10,0" Height="30">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface2}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+            CornerRadius="12" Margin="12">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.36" Color="#161C2A"/>
+        </Border.Effect>
+        <StackPanel>
+            <!-- Now: current project, timer, start/stop -->
+            <Grid Margin="16,14,16,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="StatusText" Style="{StaticResource EyebrowText}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Ellipse x:Name="ProjectDot" Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="ProjectText" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" MaxWidth="190"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TimerText" FontSize="26" FontFamily="{StaticResource MonoFont}"
+                               Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="StartStopBtn" Click="StartStop_Click" VerticalAlignment="Center"
+                        MinWidth="74" AutomationProperties.AutomationId="FlyoutStartStop"/>
+            </Grid>
+            <TextBlock x:Name="TodayText" Margin="16,0,16,12" FontSize="12" Foreground="{DynamicResource TextDim}"/>
+
+            <Border Height="1" Background="{DynamicResource Border}"/>
+
+            <!-- Switch: search + recent projects -->
+            <Grid Margin="10,10,10,4">
+                <TextBox x:Name="SearchBox" Style="{StaticResource Input}" TextChanged="SearchBox_TextChanged"
+                         PreviewKeyDown="SearchBox_PreviewKeyDown" AutomationProperties.Name="Search projects"/>
+                <TextBlock x:Name="SearchHint" Text="Switch to…" IsHitTestVisible="False" Margin="10,0,0,0"
+                           VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextFaint}"/>
+            </Grid>
+            <StackPanel x:Name="ProjectList" Margin="6,0,6,6"/>
+            <TextBlock x:Name="EmptyText" Text="No matching projects" Visibility="Collapsed" Margin="16,4,16,10"
+                       FontSize="12" Foreground="{DynamicResource TextFaint}"/>
+
+            <Border Height="1" Background="{DynamicResource Border}"/>
+
+            <Grid Margin="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button Content="Open TimeTracker" Style="{StaticResource Btn}" Click="Open_Click"/>
+                <Button Grid.Column="2" Content="Timesheets" Style="{StaticResource Btn}" Click="Timesheets_Click"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>
