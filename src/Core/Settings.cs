@@ -20,6 +20,9 @@ public sealed class MappingEntry
 /// </summary>
 public sealed class Settings
 {
+    /// <summary>Shape version of settings.json; see <see cref="SettingsMigration"/>.</summary>
+    public int SchemaVersion { get; set; } = SettingsMigration.Current;
+
     /// <summary>
     /// Optional override for the data folder. When null/empty, the folder next to the
     /// executable (this OneDrive repo's <c>data\</c>) is used so it syncs automatically.

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace TimeTracker.Core;
 
@@ -67,10 +68,20 @@ public sealed class JsonStore
         }
         try
         {
-            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(_paths.SettingsFile), Opts)
-                   ?? new Settings();
+            var node = JsonNode.Parse(File.ReadAllText(_paths.SettingsFile)) as JsonObject
+                       ?? throw new JsonException("settings.json is not a JSON object");
+            bool migrated = SettingsMigration.Migrate(node);
+            var settings = node.Deserialize<Settings>(Opts) ?? new Settings();
+            if (migrated) SaveSettings(settings);
+            return settings;
         }
-        catch { return new Settings(); }
+        catch
+        {
+            // Unreadable settings: keep a copy before defaults overwrite it on the next save.
+            try { File.Copy(_paths.SettingsFile, $"{_paths.SettingsFile}.bad-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: true); }
+            catch { /* best effort; still start with defaults */ }
+            return new Settings();
+        }
     }
 
     public void SaveSettings(Settings settings)
