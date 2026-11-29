@@ -99,6 +99,24 @@ public class TrackerServiceTests : IDisposable
     }
 
     [Fact]
+    public void StopAtIdleStart_BanksOnlyWorkedTime_AndStops()
+    {
+        var svc = NewService();
+        var a = P("CONV-CAL", "100320");
+        svc.AddProject(a);
+        svc.StartOrSwitch(a);
+        _now = _now.AddMinutes(10);
+        var idleStart = _now;
+        _now = _now.AddMinutes(24);
+        svc.Stop(endUtc: idleStart);
+
+        var blocks = _log.ReadMonth(2026, 7);
+        Assert.Single(blocks);
+        Assert.Equal(600, blocks[0].DurationSeconds);
+        Assert.False(svc.IsRunning);
+    }
+
+    [Fact]
     public void DiscardIdle_TruncatesToIdleStart_AndResumes()
     {
         var svc = NewService();

@@ -229,10 +229,10 @@ public sealed class TrackerService
         LiveSessionCollided?.Invoke(collision);
     }
 
-    /// <summary>Stop tracking, banking the current block with an optional note.</summary>
-    public void Stop(string notes = "")
+    /// <summary>Stop tracking, banking the current block (ending at <paramref name="endUtc"/>, default now) with an optional note.</summary>
+    public void Stop(string notes = "", DateTime? endUtc = null)
     {
-        if (IsRunning) FinishCurrentBlock(_utcNow(), notes);
+        if (IsRunning) FinishCurrentBlock(endUtc ?? _utcNow(), notes);
         Active = null;
         _state.ActiveProjectId = null;
         _state.ActiveProjectCode = null;

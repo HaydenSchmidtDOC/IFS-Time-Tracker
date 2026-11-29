@@ -238,6 +238,7 @@ public partial class App : Application
         string current = $"{v.Major}.{v.Minor}.{v.Build}";
         if (Settings.LastSeenVersion == current) return;
 
+        var lastSeen = Settings.LastSeenVersion;
         Settings.LastSeenVersion = current;
         Store.SaveSettings(Settings);
         if (firstRun) return;
@@ -247,7 +248,7 @@ public partial class App : Application
             using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("CHANGELOG.md");
             if (stream is null) return;
             using var reader = new StreamReader(stream);
-            var notes = ReleaseNotes.Extract(reader.ReadToEnd(), current);
+            var notes = ReleaseNotes.ExtractSince(reader.ReadToEnd(), lastSeen, current);
             if (notes is not null) ReleaseNotesPrompt.Show(current, notes);
         }
         catch { /* a notes popup must never stop the app starting */ }
@@ -645,8 +646,11 @@ public partial class App : Application
     {
         if (Tracker.Active is not { } p) return;
         var away = DateTime.UtcNow - idleStartUtc;
-        bool keep = IdlePrompt.Ask(p, away);
-        if (!keep) Tracker.DiscardIdleSince(idleStartUtc);
+        switch (IdlePrompt.Ask(p, away))
+        {
+            case IdleChoice.Discard: Tracker.DiscardIdleSince(idleStartUtc); break;
+            case IdleChoice.DiscardAndStop: Tracker.Stop(endUtc: idleStartUtc); break;
+        }
     }
 
     /// <summary>Re-read the idle threshold from Settings into the running watcher.</summary>

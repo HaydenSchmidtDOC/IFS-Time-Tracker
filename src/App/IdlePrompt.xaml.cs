@@ -5,7 +5,7 @@ namespace TimeTracker.App;
 
 public partial class IdlePrompt : Window
 {
-    private bool _keep = true;
+    private IdleChoice _choice = IdleChoice.Keep;
 
     private IdlePrompt(Project project, TimeSpan away)
     {
@@ -14,14 +14,17 @@ public partial class IdlePrompt : Window
         Sub.Text = $"Away for {mins} min while tracking {project.Code}. Keep that time on the timesheet?";
     }
 
-    /// <summary>Ask whether to keep the idle span. Returns true to keep, false to discard.</summary>
-    public static bool Ask(Project project, TimeSpan away)
+    /// <summary>Ask whether to keep the idle span. </summary>
+    public static IdleChoice Ask(Project project, TimeSpan away)
     {
         var w = new IdlePrompt(project, away);
         w.ShowDialog();
-        return w._keep;
+        return w._choice;
     }
 
-    private void Keep_Click(object sender, RoutedEventArgs e) { _keep = true; Close(); }
-    private void Discard_Click(object sender, RoutedEventArgs e) { _keep = false; Close(); }
+    private void Keep_Click(object sender, RoutedEventArgs e) { _choice = IdleChoice.Keep; Close(); }
+    private void DiscardStop_Click(object sender, RoutedEventArgs e) { _choice = IdleChoice.DiscardAndStop; Close(); }
+    private void Discard_Click(object sender, RoutedEventArgs e) { _choice = IdleChoice.Discard; Close(); }
 }
+
+public enum IdleChoice { Keep, Discard, DiscardAndStop }

@@ -23,6 +23,7 @@
                 <Button Grid.Column="0" Content="Discard" Click="Discard_Click" Style="{StaticResource Btn}"/>
                 <Button Grid.Column="2" Content="Keep" Click="Keep_Click" Style="{StaticResource BtnAccent}" IsDefault="True"/>
             </Grid>
+            <Button Content="Discard and stop tracking" Click="DiscardStop_Click" Style="{StaticResource Btn}" Margin="0,8,0,0"/>
         </StackPanel>
     </Border>
 </Window>

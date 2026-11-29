@@ -30,4 +30,22 @@ public static class ReleaseNotes
         var text = sb.ToString().Replace("**", "").Replace("`", "").Trim();
         return text.Length == 0 ? null : text;
     }
+
+    /// <summary>Notes for every release after <paramref name="lastSeen"/> up to and including
+    /// <paramref name="current"/>, newest first. One release gives plain <see cref="Extract"/> text;
+    /// several get a "v1.2.3" line above each. An unparseable/empty lastSeen means just current.</summary>
+    public static string? ExtractSince(string changelog, string lastSeen, string current)
+    {
+        if (!Version.TryParse(current, out var cur) || !Version.TryParse(lastSeen, out var seen) || seen >= cur)
+            return Extract(changelog, current);
+
+        var parts = new List<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(changelog, @"^## \[([^\]]+)\]", System.Text.RegularExpressions.RegexOptions.Multiline))
+        {
+            var v = m.Groups[1].Value;
+            if (!Version.TryParse(v, out var ver) || ver <= seen || ver > cur) continue;
+            if (Extract(changelog, v) is { } text) parts.Add($"v{v}\n{text}");
+        }
+        return parts.Count switch { 0 => null, 1 => Extract(changelog, current) ?? parts[0], _ => string.Join("\n\n\n", parts) };
+    }
 }
