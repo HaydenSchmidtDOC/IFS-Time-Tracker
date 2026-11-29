@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.4] Beta — 2026-11-30
+
+### Fixed
+
+- **Duplicate "were you away" prompts.** Returning from a lock could show the prompt twice, on
+  different monitors and with times a minute apart. It now appears once.
+
 ## [0.7.3] Beta — 2026-11-24
 
 ### New
