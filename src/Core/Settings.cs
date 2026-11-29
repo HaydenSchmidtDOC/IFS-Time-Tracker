@@ -128,6 +128,10 @@ public sealed class Settings
     /// </summary>
     public int DragSnapMinutes { get; set; } = 5;
 
+    /// <summary>Timesheet layers: empty weekend days, and the AI sessions lane.</summary>
+    public bool TimesheetWeekends { get; set; } = false;
+    public bool TimesheetAiLane { get; set; } = false;
+
     /// <summary>
     /// When a Times-mode add cleanly spans one or more whole existing blocks (see
     /// AddTimeDialog.TryParseTimesMode), it's split into separate entries around them — but a gap

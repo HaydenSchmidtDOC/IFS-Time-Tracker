@@ -24,6 +24,14 @@ public partial class SubmitPage : UserControl
         IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Reload(); };
     }
 
+    /// <summary>Open on a given week (the Timesheet's "Send to IFS").</summary>
+    public void ShowWeekOf(DateTime day)
+    {
+        _monday = MondayOf(day);
+        _selected.Clear();
+        if (IsVisible) Reload();
+    }
+
     private static DateTime MondayOf(DateTime d) => d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7));
 
     /// <summary>Hours per day per project code, as the IFS file writes them: closed blocks only, each rounded to 0.1 h.</summary>

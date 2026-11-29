@@ -78,6 +78,10 @@ public sealed class TimesheetEditor
     public IEditCommand Update(string label, params (TimeBlock Original, TimeBlock After)[] edits)
         => new UpdateCmd(_log, label, edits.Select(e => Plan(e.Original.Whole ?? e.Original, e.After)).ToList());
 
+    /// <summary>Several commands as one undo step (split = shorten + add). If one fails, the
+    /// ones before it are undone and nothing changes.</summary>
+    public IEditCommand Batch(string label, params IEditCommand[] commands) => new BatchCmd(label, commands);
+
     private static (TimeBlock Before, TimeBlock After) Plan(TimeBlock row, TimeBlock change)
     {
         var before = Clone(row);
@@ -102,6 +106,27 @@ public sealed class TimesheetEditor
         StartLocal = b.StartLocal, EndLocal = b.EndLocal, DurationSeconds = b.DurationSeconds,
         Notes = b.Notes, Unscheduled = b.Unscheduled,
     };
+
+    private sealed class BatchCmd(string label, IEditCommand[] cmds) : IEditCommand
+    {
+        public string Label => label;
+
+        public bool Do()
+        {
+            for (int i = 0; i < cmds.Length; i++)
+            {
+                if (cmds[i].Do()) continue;
+                for (int j = i - 1; j >= 0; j--) cmds[j].Undo();
+                return false;
+            }
+            return true;
+        }
+
+        public void Undo()
+        {
+            for (int i = cmds.Length - 1; i >= 0; i--) cmds[i].Undo();
+        }
+    }
 
     private sealed class AddCmd(CsvLog log, TimeBlock block) : IEditCommand
     {

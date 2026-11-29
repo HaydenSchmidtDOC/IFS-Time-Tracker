@@ -19,6 +19,7 @@ public partial class ReportsPage : UserControl
     private static readonly string[] PresetLabels = { "Last month", "Last 30 days", "This year" };
 
     private int _rangeIndex;
+    private int _weekOffset;   // weeks back from this one; "This week" = 0, "Last week" = -1
     private (DateTime From, DateTime To) _custom;
     private (DateTime From, DateTime To) _range;
     private string? _filter;          // project code, or null for all
@@ -28,7 +29,16 @@ public partial class ReportsPage : UserControl
     public ReportsPage()
     {
         InitializeComponent();
-        RangeHost.Content = Viz.Segmented(RangeLabels, 0, i => { _rangeIndex = i; CustomRow.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed; if (i != 3) Reload(); }, "Date range");
+        RangeHost.Content = Viz.Segmented(RangeLabels, 0, i => { _rangeIndex = i; _weekOffset = i == 1 ? -1 : 0; CustomRow.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed; if (i != 3) Reload(); }, "Date range");
+        // Same week stepping as the Timesheet while a single week is shown.
+        WeekNav.Attach(this, () => _rangeIndex is 0 or 1, d =>
+        {
+            int off = Math.Min(0, _weekOffset + d);
+            if (off == _weekOffset) return;
+            _weekOffset = off;
+            Reload();
+            WeekNav.Slide((FrameworkElement)Content, d);
+        });
         var today = DateTime.Today;
         _custom = RangeFor(5, today);
         for (int i = 0; i < PresetLabels.Length; i++)
@@ -56,6 +66,13 @@ public partial class ReportsPage : UserControl
             4 => (today.AddDays(-29), today),
             _ => (new DateTime(today.Year, 1, 1), today),
         };
+    }
+
+    /// <summary>Monday to Sunday, <paramref name="offset"/> weeks from this one (this week ends today).</summary>
+    internal static (DateTime From, DateTime To) WeekRange(DateTime today, int offset)
+    {
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) + 7 * offset);
+        return (monday, offset == 0 ? today : monday.AddDays(6));
     }
 
     private void ShowCustom()
@@ -92,7 +109,7 @@ public partial class ReportsPage : UserControl
     private void Reload()
     {
         var today = DateTime.Today;
-        _range = _rangeIndex == 3 ? _custom : RangeFor(_rangeIndex, today);
+        _range = _rangeIndex == 3 ? _custom : _rangeIndex is 0 or 1 ? WeekRange(today, _weekOffset) : RangeFor(_rangeIndex, today);
         var (from, to) = _range;
         RangeText.Text = from == to ? $"{from:dddd d MMMM yyyy}" : $"{from:ddd d MMM yyyy} – {to:ddd d MMM yyyy}";
         var all = A.Tracker.BlocksIn(from, to);
@@ -121,7 +138,7 @@ public partial class ReportsPage : UserControl
         return (from.AddDays(-len), from.AddDays(-1));
     }
 
-    private string PrevLabel => _rangeIndex switch { 0 => "vs last week", 1 => "vs week before", 2 => "vs last month", _ => "vs previous period" };
+    private string PrevLabel => _rangeIndex switch { 0 or 1 => _weekOffset == 0 ? "vs last week" : "vs week before", 2 => "vs last month", _ => "vs previous period" };
 
     private double AiCost(DateTime from, DateTime to) => A.Settings.AiTrackingEnabled
         ? A.AiSessions.Snapshot().Where(s => Match(s) && AiChartMath.LocalDay(s) >= from && AiChartMath.LocalDay(s) <= to).Sum(s => s.CostUsd) : 0;

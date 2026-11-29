@@ -61,7 +61,6 @@ public partial class App : Application
     private SwitcherWindow? _switcher;
     private SwitcherWindow? _aiPicker;
     private readonly Queue<AiSession> _aiPickQueue = new();
-    private TimesheetWindow? _timesheets;
 
     /// <summary>Fires once a second so open windows can repaint the running timer.</summary>
     public event Action? Tick;
@@ -163,6 +162,7 @@ public partial class App : Application
         _aiPipe.Start();
 
         Tracker.Changed += () => { UpdateTray(); StateChanged?.Invoke(); };
+        Editor.Changed += () => StateChanged?.Invoke(); // edits and undo refresh every page
         Tracker.StartRefused += collision => InfoPrompt.Show("Can't start tracking", CollisionMessage(collision, ended: false));
         // No LiveSessionCollided subscription here (unlike StartRefused above) — that fires only
         // AFTER the block is already banked, too late to fold a note-prompt into the same window.
@@ -292,7 +292,7 @@ public partial class App : Application
             Visible = Settings.ShowTrayIcon,
         };
         _tray.MouseClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) ToggleFlyout(null); };
-        _tray.DoubleClick += (_, _) => { _flyout?.Close(); ShowMainOrTimesheets(); };
+        _tray.DoubleClick += (_, _) => { _flyout?.Close(); ShowMainWindow(); };
         _menu = BuildMenu();
         _tray.ContextMenuStrip = _menu;
     }
@@ -303,9 +303,9 @@ public partial class App : Application
         var menu = new WinForms.ContextMenuStrip { Renderer = new ThemedMenuRenderer(), ShowImageMargin = false };
         var startStop = new WinForms.ToolStripMenuItem("Stop", null, (_, _) => { if (Tracker.IsRunning) StopWithPrompt(); else ResumeLast(); });
         var pill = new WinForms.ToolStripMenuItem("Hide pill", null, (_, _) => SetPillVisible(!Settings.PillVisible));
-        menu.Items.Add("Open TimeTracker", null, (_, _) => ShowMainOrTimesheets());
+        menu.Items.Add("Open TimeTracker", null, (_, _) => ShowMainWindow());
         menu.Items.Add("Switch project…", null, (_, _) => OpenSwitcher());
-        menu.Items.Add("Timesheets", null, (_, _) => OpenTimesheets());
+        menu.Items.Add("Timesheet", null, (_, _) => ShowPage("Timesheet"));
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(startStop);
         menu.Items.Add(pill);
@@ -387,42 +387,13 @@ public partial class App : Application
         // always correct it back to full width — leaving the window visibly stuck tiny.
         if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
         _main.Show();
-        // Deferred (not called inline): CloseTimesheets passes this method itself as
-        // AnimateCloseTo's onDone, which hides the timesheet window immediately afterward in the
-        // SAME synchronous callback — running this once the dispatcher queue is idle guarantees
-        // it's the last word, after that Hide() (and anything else already queued) has finished.
-        // ForceForeground (not Activate()/Topmost-toggle — both tried, neither reliable) — see
-        // its own remarks for why plain SetForegroundWindow calls were being silently ignored.
+        // Deferred + ForceForeground: plain Activate()/SetForegroundWindow is often ignored when
+        // the request comes from the tray or pill rather than the foreground app.
         _main.Dispatcher.BeginInvoke(new Action(() =>
         {
             ForceForeground.Apply(new WindowInteropHelper(_main).Handle);
             _main.Focus();
         }), DispatcherPriority.ApplicationIdle);
-    }
-
-    /// <summary>Entry point for the pill's double-click/right-click and the tray icon's
-    /// double-click/"Open" — the main window and the timesheet window are meant to never be open
-    /// at the same time (see OpenTimesheets/CloseTimesheets), so this brings whichever of the two
-    /// is already the active surface forward instead of unconditionally showing the main window,
-    /// which would otherwise pop it up on top of an open timesheet view that's then left stranded
-    /// behind it (and re-clicking "Timesheets" in the main window just re-activates the same
-    /// already-visible timesheet window instead of doing anything visible).</summary>
-    public void ShowMainOrTimesheets()
-    {
-        if (_timesheets is { IsVisible: true } ts)
-        {
-            // Order matters — see ShowMainWindow's remarks.
-            if (ts.WindowState == WindowState.Minimized) ts.WindowState = WindowState.Normal;
-            ts.Show();
-            // Deferred + ForceForeground — see ShowMainWindow's remarks.
-            ts.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                ForceForeground.Apply(new WindowInteropHelper(ts).Handle);
-                ts.Focus();
-            }), DispatcherPriority.ApplicationIdle);
-            return;
-        }
-        ShowMainWindow();
     }
 
     /// <summary>Start or switch to a project, prompting for a note on any block being ended.</summary>
@@ -598,37 +569,6 @@ public partial class App : Application
         Store.SaveSettings(Settings);
     }
 
-    /// <summary>Open the weekly timesheet view, animating it growing out of the main window.</summary>
-    public void OpenTimesheets()
-    {
-        _timesheets ??= new TimesheetWindow();
-        if (_timesheets.IsVisible) { _timesheets.Activate(); return; }
-        _timesheets.AnimateOpenFrom(_main);
-        _main.Hide();
-    }
-
-    /// <summary>Shrink the timesheet view back into the main window and reveal it again.</summary>
-    public void CloseTimesheets()
-    {
-        if (_timesheets is not { IsVisible: true } ts) return;
-
-        // The two windows should feel like one app: if the timesheet window got dragged/resized
-        // elsewhere, the main window follows it back rather than reappearing at its original
-        // launch position. Repositioning happens while main is still hidden, so it's invisible.
-        var wa = TimesheetWindow.WorkAreaFor(ts);
-        double mainLeft = TimesheetWindow.Clamp(ts.Left + ts.Width / 2 - _main.Width / 2, wa.Left, wa.Right - _main.Width);
-        double mainTop = TimesheetWindow.Clamp(ts.Top + ts.Height / 2 - _main.Height / 2, wa.Top, wa.Bottom - _main.Height);
-        _main.Left = mainLeft;
-        _main.Top = mainTop;
-
-        // ShowMainWindow (not a hand-rolled Show/Activate here) — its trailing Topmost toggle is
-        // what actually forces real OS focus onto _main rather than just raising it in z-order.
-        // Duplicating its first three lines without that toggle (as this used to) left _main
-        // LOOKING frontmost while the OS still considered something else active, so the window
-        // needed an extra click before it would accept keyboard input.
-        ts.AnimateCloseTo(_main, ShowMainWindow);
-    }
-
     private async void OnIdleEnded(DateTime idleStartUtc)
     {
         if (Tracker.Active is not { } p) return;
@@ -690,12 +630,11 @@ public partial class App : Application
         StateChanged?.Invoke();
     }
 
-    /// <summary>Bring the app window forward on a page (Today, Projects, Reports, Submit, AiUsage, Settings).</summary>
+    /// <summary>Bring the app window forward on a page (Today, Timesheet, Projects, Reports, Submit, AiUsage, Settings).</summary>
     public void ShowPage(string key)
     {
         _main.Navigate(key);
-        // CloseTimesheets reveals the app window itself once its animation ends.
-        if (_timesheets is { IsVisible: true }) CloseTimesheets(); else ShowMainWindow();
+        ShowMainWindow();
     }
 
     public void ShowAiUsage() => ShowPage("AiUsage");
@@ -731,7 +670,6 @@ public partial class App : Application
         _tray.Dispose();
         _trayIcon?.Dispose();
         _pill?.Close();
-        _timesheets?.Close();
         _main?.Close();
         Shutdown();
     }

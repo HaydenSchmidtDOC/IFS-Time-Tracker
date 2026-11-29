@@ -57,6 +57,24 @@ public class TimesheetEditorTests : IDisposable
     }
 
     [Fact]
+    public void Split_AsBatch_IsOneUndoStep()
+    {
+        _log.Append(B(9, 11));
+        var row = Assert.Single(Rows());
+        var tail = B(10, 11);
+        Assert.True(_ed.Execute(_ed.Batch("Split block",
+            _ed.Update("Shorten", (row, new TimeBlock { StartLocal = row.StartLocal, EndLocal = D.AddHours(10), Notes = row.Notes })),
+            _ed.Add(tail))));
+        Assert.Equal(2, Rows().Count);
+
+        _ed.Undo();
+        var back = Assert.Single(Rows());
+        Assert.Equal(D.AddHours(11), back.EndLocal);
+        _ed.Redo();
+        Assert.Equal(2, Rows().Count);
+    }
+
+    [Fact]
     public void MoveWithPush_IsOneUndoStep()
     {
         _log.Append(B(9, 10, "A"));

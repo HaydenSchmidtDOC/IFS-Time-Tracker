@@ -179,7 +179,7 @@ public partial class PillWindow : Window
     {
         if (ReferenceEquals(e.OriginalSource, Dot) || ToggleBtn.IsMouseOver) return;
 
-        if (e.ClickCount == 2) { A.ShowMainOrTimesheets(); return; } // double-click opens the app (or the timesheet view, if that's what's open)
+        if (e.ClickCount == 2) { A.ShowMainWindow(); return; } // double-click opens the app
 
         StopAnim();
         _dragging = true; _moved = false;

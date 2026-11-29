@@ -15,12 +15,25 @@ public partial class AiUsagePage : UserControl
     private const int MaxRows = 200;
 
     private int _range = 2;
+    private int _weekOffset;   // weeks back from this one, while on "This week"
+    private readonly TextBlock _weekText = Viz.Text("", 12.5, "TextDim");
     private bool _loading = true;
 
     public AiUsagePage()
     {
         InitializeComponent();
-        RangeHost.Content = Viz.Segmented(Ranges, _range, i => { _range = i; Reload(); }, "Range");
+        RangeHost.Content = Viz.Segmented(Ranges, _range, i => { _range = i; _weekOffset = 0; Reload(); }, "Range");
+        _weekText.Margin = new Thickness(16, 0, 0, 0);
+        ((Panel)RangeHost.Parent).Children.Add(_weekText);
+        // Same week stepping as the Timesheet while a single week is shown.
+        WeekNav.Attach(this, () => _range == 1, d =>
+        {
+            int off = Math.Min(0, _weekOffset + d);
+            if (off == _weekOffset) return;
+            _weekOffset = off;
+            Reload();
+            WeekNav.Slide((FrameworkElement)Content, d);
+        });
         BuildSessionHeader();
         _loading = false;
 
@@ -60,16 +73,23 @@ public partial class AiUsagePage : UserControl
         return _range switch
         {
             0 => (today, today),
-            1 => (today.AddDays(-(((int)today.DayOfWeek + 6) % 7)), today),
+            1 => WeekRange(today, _weekOffset),
             2 => (new DateTime(today.Year, today.Month, 1), today),
             _ => (DateTime.MinValue, DateTime.MaxValue),
         };
+    }
+
+    private static (DateTime From, DateTime To) WeekRange(DateTime today, int offset)
+    {
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) + 7 * offset);
+        return (monday, offset == 0 ? today : monday.AddDays(6));
     }
 
     private void Reload()
     {
         if (_loading) return;
         var (from, to) = Range();
+        _weekText.Text = _range == 1 ? $"{from:ddd d MMM} – {from.AddDays(6):ddd d MMM yyyy}   ←/→ to change week" : "";
         string? provider = ProviderBox.SelectedIndex > 0 ? (string)ProviderBox.SelectedItem : null;
         var projects = A.Tracker.Projects;
 
@@ -84,7 +104,7 @@ public partial class AiUsagePage : UserControl
         var unassigned = inRange.Where(s => s.ProjectId is null).ToList();
         int sessions = inRange.Select(s => (s.Provider, s.SessionId)).Distinct().Count();
         Kpis.Children.Clear();
-        AddKpi(Viz.StatTile("Spend", AiChartMath.FormatCost(total), Ranges[_range]));
+        AddKpi(Viz.StatTile("Spend", AiChartMath.FormatCost(total), _range == 1 && _weekOffset != 0 ? $"Week of {from:d MMM}" : Ranges[_range]));
         AddKpi(Viz.StatTile("Sessions", sessions.ToString("N0"), provider ?? "All providers"));
         AddKpi(Viz.StatTile("Tokens", Compact(tokens), "in + out + cache"));
         AddKpi(Viz.StatTile("Unassigned", AiChartMath.FormatCost(unassigned.Sum(s => s.CostUsd)),

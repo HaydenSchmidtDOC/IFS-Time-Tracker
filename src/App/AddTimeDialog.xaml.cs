@@ -468,7 +468,7 @@ public partial class AddTimeDialog : Window
         => BlockEditRules.SplitAroundSpanned(start, end, spanned, TimeSpan.FromMinutes(Math.Max(0, A.Settings.MinSplitBlockMinutes)));
 
     /// <summary>Pre-clips a freshly dragged span (calendar view's drag-to-add — see
-    /// TimesheetWindow.BuildCalendar) so it never PARTIALLY overlaps an existing block: whichever
+    /// the calendar's drag-to-add) so it never PARTIALLY overlaps an existing block: whichever
     /// boundary lands INSIDE such a block snaps to that block's near edge instead. A block the
     /// drag fully SPANS (both of ITS edges inside the drag) is left alone here — that's a clean
     /// overlap the dialog itself is fine with, offering to split around it (see
@@ -562,7 +562,8 @@ public partial class AddTimeDialog : Window
     /// reassigned if it was changed in the picker.</summary>
     private bool Commit()
     {
-        if (_deleteConfirmed && _editingBlock is not null) return A.Log.DeleteBlock(_editingBlock);
+        // Through the editor (ADR 0006), so every change here can be undone.
+        if (_deleteConfirmed && _editingBlock is not null) return A.Editor.Execute(A.Editor.Delete(_editingBlock));
         if (_result is null || _selectedProject is null) return false;
         var (start, end) = _result.Value;
         var project = _selectedProject;
@@ -578,7 +579,7 @@ public partial class AddTimeDialog : Window
                 Notes = NoteBox.Text.Trim(),
                 Unscheduled = unscheduled,
             };
-            return A.Log.UpdateBlock(_editingBlock, updated);
+            return A.Editor.Execute(A.Editor.Update("Edit block", (_editingBlock.Whole ?? _editingBlock, updated)));
         }
 
         // One note prompt for the whole add, even when it ends up as several rows (a Times-mode
@@ -586,19 +587,16 @@ public partial class AddTimeDialog : Window
         // it's one logical action from the user's point of view, and the same note applies to
         // every piece of it.
         var note = A.MaybeAskNote(project);
-        foreach (var (segStart, segEnd) in _resultSegments)
-        {
-            A.Log.Append(new TimeBlock
+        var adds = _resultSegments.Select(seg => A.Editor.Add(new TimeBlock
             {
                 Id = Guid.NewGuid().ToString("N"),
                 ProjectId = project.Id, ProjectCode = project.Code, Asn = project.Asn, ProjectName = project.Name,
-                StartLocal = segStart, EndLocal = segEnd,
-                DurationSeconds = (long)(segEnd - segStart).TotalSeconds,
+                StartLocal = seg.Item1, EndLocal = seg.Item2,
+                DurationSeconds = (long)(seg.Item2 - seg.Item1).TotalSeconds,
                 Notes = note,
                 Unscheduled = unscheduled,
-            });
-        }
-        return true;
+            })).ToArray();
+        return A.Editor.Execute(adds.Length == 1 ? adds[0] : A.Editor.Batch("Add time", adds));
     }
 
     private void ShowError(string msg) { ErrorText.Text = msg; ErrorText.Visibility = Visibility.Visible; }

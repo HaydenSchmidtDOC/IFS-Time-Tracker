@@ -18,6 +18,7 @@ public partial class AppWindow : Window
     private static readonly Dictionary<string, (string Title, Func<FrameworkElement> Build)> Pages = new()
     {
         ["Today"] = ("Today", () => new TodayPage()),
+        ["Timesheet"] = ("Timesheet", () => new TimesheetPage()),
         ["Projects"] = ("Projects", () => new ProjectsPage()),
         ["Reports"] = ("Reports", () => new ReportsPage()),
         ["Submit"] = ("Submit to IFS", () => new SubmitPage()),
@@ -49,13 +50,6 @@ public partial class AppWindow : Window
     /// <summary>Show a page by key (Today, Timesheet, Projects, Reports, Submit, AiUsage, Settings).</summary>
     public void Navigate(string key)
     {
-        if (key == "Timesheet")
-        {
-            // shortcut: the timesheet is still its own window until Phase 5 moves it into a page.
-            A.OpenTimesheets();
-            Check(_current);
-            return;
-        }
         if (!Pages.TryGetValue(key, out var page)) return;
         if (!_pages.TryGetValue(key, out var view)) _pages[key] = view = page.Build();
         _current = key;

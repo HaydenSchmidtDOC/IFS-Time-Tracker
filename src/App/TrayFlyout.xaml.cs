@@ -143,9 +143,9 @@ public partial class TrayFlyout : Window
         base.OnPreviewKeyDown(e);
     }
 
-    private void Open_Click(object sender, RoutedEventArgs e) { Close(); A.ShowMainOrTimesheets(); }
+    private void Open_Click(object sender, RoutedEventArgs e) { Close(); A.ShowMainWindow(); }
 
-    private void Timesheets_Click(object sender, RoutedEventArgs e) { Close(); A.OpenTimesheets(); }
+    private void Timesheets_Click(object sender, RoutedEventArgs e) { Close(); A.ShowPage("Timesheet"); }
 
     /// <summary>When it closed by losing focus; the tray uses this to tell "click to close" from "click to open".</summary>
     public static DateTime LastDeactivatedUtc { get; private set; }
