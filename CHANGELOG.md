@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.5] Beta — 2026-11-30
+
+### New
+
+- **Discard and stop tracking.** The "You were away" prompt has a third button that drops the away
+  time and stops the timer instead of resuming it.
+- **Release notes cover every update you skipped.** After updating across several versions, the
+  what's-new popup lists each release since the one you were on.
+
+### Improved
+
+- **Smoother Settings window.** Scrolling no longer re-renders the whole form through the shadow effect.
+
 ## [0.7.4] Beta — 2026-11-30
 
 ### Fixed
