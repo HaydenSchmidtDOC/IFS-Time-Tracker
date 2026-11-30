@@ -5,10 +5,15 @@
         WindowStartupLocation="Manual" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False"
         FontFamily="{StaticResource UiFont}">
+    <Grid>
+    <!-- Shadow lives on an empty sibling: an Effect on the content border re-rasterised the whole
+         scrolling form through the shader (software, layered window) on every scroll frame. -->
     <Border Background="{DynamicResource Surface}" CornerRadius="12" Margin="12">
         <Border.Effect>
             <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.34" Color="#161C2A"/>
         </Border.Effect>
+    </Border>
+    <Border Background="{DynamicResource Surface}" CornerRadius="12" Margin="12">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -266,4 +271,5 @@
             </ScrollViewer>
         </Grid>
     </Border>
+    </Grid>
 </Window>
